@@ -29,6 +29,7 @@ import {
 } from '../utils/quotes';
 import { MenuPanel } from './MenuPanel';
 import { AddAssetModal, ListModal } from './Modals';
+import { PWAInstallButton } from './PWAInstallButton';
 import { Sparkline } from './Sparkline';
 
 interface DashboardViewProps {
@@ -148,6 +149,7 @@ export function DashboardView({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              <PWAInstallButton lang={lang} />
               <button
                 type="button"
                 onClick={onOpenCatalog}

@@ -9,6 +9,7 @@ import {
 import { CatalogView } from './components/CatalogView';
 import { ChartView } from './components/ChartView';
 import { DashboardView } from './components/DashboardView';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import {
   AssetCategory,
   AssetItem,
@@ -20,6 +21,7 @@ import {
   ViewRoute,
   Watchlist,
 } from './types';
+import { setOrientationMode, syncStatusBarTheme } from './utils/androidBridge';
 import { fetchLiveQuotes } from './utils/quotes';
 
 function readStoredJson<T>(key: string, fallback: T): T {
@@ -98,13 +100,26 @@ export default function App() {
   const [isLiveSync, setIsLiveSync] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // Sync theme attribute on <html>
+  // Sync theme attribute on <html> and native Android StatusBar
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute(
+        'content',
+        theme === 'dark' ? '#0E1418' : theme === 'mid' ? '#D7E3EA' : '#780026'
+      );
+    }
+    syncStatusBarTheme(theme);
     try {
       localStorage.setItem(STORAGE_KEYS.theme, theme);
     } catch {}
   }, [theme]);
+
+  // Lock portrait by default when running natively on Android
+  useEffect(() => {
+    setOrientationMode('portrait');
+  }, []);
 
   useEffect(() => {
     document.documentElement.lang = lang === 'en' ? 'en-US' : 'pt-BR';
@@ -300,74 +315,71 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
-  if (route === 'catalog') {
-    return (
-      <CatalogView
-        assets={assets}
-        theme={theme}
-        lang={lang}
-        onSetTheme={setTheme}
-        onSetLang={setLang}
-        onResetAll={handleResetAll}
-        onBack={() => {
-          setRoute('dashboard');
-          window.scrollTo({ top: 0, behavior: 'instant' });
-        }}
-        onToggleCatalogAsset={handleToggleCatalogAsset}
-        onAddCustomAsset={handleAddQuickAsset}
-      />
-    );
-  }
-
-  if (route === 'chart') {
-    return (
-      <ChartView
-        assets={assets}
-        chartState={chartState}
-        theme={theme}
-        lang={lang}
-        onSetTheme={setTheme}
-        onSetLang={setLang}
-        onResetAll={handleResetAll}
-        onUpdateChartState={(updater) => setChartState(updater)}
-        onBack={() => {
-          setRoute('dashboard');
-          window.scrollTo({ top: 0, behavior: 'instant' });
-        }}
-      />
-    );
-  }
-
   return (
-    <DashboardView
-      assets={assets}
-      watchlists={watchlists}
-      activeListId={activeListId}
-      activeCategory={activeCategory}
-      expandedTicker={expandedTicker}
-      theme={theme}
-      lang={lang}
-      syncTime={syncTime}
-      isLiveSync={isLiveSync}
-      isRefreshing={isRefreshing}
-      onSetTheme={setTheme}
-      onSetLang={setLang}
-      onResetAll={handleResetAll}
-      onSelectList={setActiveListId}
-      onSelectCategory={setActiveCategory}
-      onToggleExpand={(ticker) =>
-        setExpandedTicker((prev) => (prev === ticker ? null : ticker))
-      }
-      onRefreshQuotes={() => handleRefreshQuotes(true)}
-      onOpenChart={handleOpenChart}
-      onOpenCatalog={() => {
-        setRoute('catalog');
-        window.scrollTo({ top: 0, behavior: 'instant' });
-      }}
-      onAddQuickAsset={handleAddQuickAsset}
-      onRemoveAsset={handleRemoveAsset}
-      onSaveList={handleSaveList}
-      onDeleteList={handleDeleteList}
-    />
+    <>
+      {route === 'catalog' ? (
+        <CatalogView
+          assets={assets}
+          theme={theme}
+          lang={lang}
+          onSetTheme={setTheme}
+          onSetLang={setLang}
+          onResetAll={handleResetAll}
+          onBack={() => {
+            setRoute('dashboard');
+            window.scrollTo({ top: 0, behavior: 'instant' });
+          }}
+          onToggleCatalogAsset={handleToggleCatalogAsset}
+          onAddCustomAsset={handleAddQuickAsset}
+        />
+      ) : route === 'chart' ? (
+        <ChartView
+          assets={assets}
+          chartState={chartState}
+          theme={theme}
+          lang={lang}
+          onSetTheme={setTheme}
+          onSetLang={setLang}
+          onResetAll={handleResetAll}
+          onUpdateChartState={(updater) => setChartState(updater)}
+          onBack={() => {
+            setRoute('dashboard');
+            window.scrollTo({ top: 0, behavior: 'instant' });
+          }}
+        />
+      ) : (
+        <DashboardView
+          assets={assets}
+          watchlists={watchlists}
+          activeListId={activeListId}
+          activeCategory={activeCategory}
+          expandedTicker={expandedTicker}
+          theme={theme}
+          lang={lang}
+          syncTime={syncTime}
+          isLiveSync={isLiveSync}
+          isRefreshing={isRefreshing}
+          onSetTheme={setTheme}
+          onSetLang={setLang}
+          onResetAll={handleResetAll}
+          onSelectList={setActiveListId}
+          onSelectCategory={setActiveCategory}
+          onToggleExpand={(ticker) =>
+            setExpandedTicker((prev) => (prev === ticker ? null : ticker))
+          }
+          onRefreshQuotes={() => handleRefreshQuotes(true)}
+          onOpenChart={handleOpenChart}
+          onOpenCatalog={() => {
+            setRoute('catalog');
+            window.scrollTo({ top: 0, behavior: 'instant' });
+          }}
+          onAddQuickAsset={handleAddQuickAsset}
+          onRemoveAsset={handleRemoveAsset}
+          onSaveList={handleSaveList}
+          onDeleteList={handleDeleteList}
+        />
+      )}
+      <OfflineIndicator lang={lang} />
+    </>
   );
 }

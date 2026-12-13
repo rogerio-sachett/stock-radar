@@ -1,0 +1,12 @@
+{
+	"appId": "br.com.radarativos.app",
+	"appName": "RadarAtivos",
+	"webDir": "dist",
+	"android": {
+		"allowMixedContent": false,
+		"backgroundColor": "#FAF7F5"
+	},
+	"server": {
+		"androidScheme": "https"
+	}
+}

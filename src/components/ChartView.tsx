@@ -23,6 +23,7 @@ import {
   ThemeMode,
   Timeframe,
 } from '../types';
+import { setOrientationMode } from '../utils/androidBridge';
 import {
   formatAxisPrice,
   formatChange,
@@ -144,6 +145,12 @@ export function ChartView({
     };
   });
 
+  useEffect(() => {
+    return () => {
+      setOrientationMode('portrait');
+    };
+  }, []);
+
   const handleToggleMaximize = async () => {
     const next = !isMaximized;
     setIsMaximized(next);
@@ -152,8 +159,12 @@ export function ChartView({
         if (document.documentElement.requestFullscreen) {
           await document.documentElement.requestFullscreen();
         }
-      } else if (document.fullscreenElement && document.exitFullscreen) {
-        await document.exitFullscreen();
+        await setOrientationMode('landscape');
+      } else {
+        await setOrientationMode('portrait');
+        if (document.fullscreenElement && document.exitFullscreen) {
+          await document.exitFullscreen();
+        }
       }
     } catch {
       // Safe fallback in sandboxed iframe
