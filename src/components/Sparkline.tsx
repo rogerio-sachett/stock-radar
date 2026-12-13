@@ -16,7 +16,10 @@ export function Sparkline({ points, isUp, className = 'w-full h-11' }: Sparkline
   const coords = safePoints
     .map((p, i) => {
       const x = pad + (i / (safePoints.length - 1)) * (w - pad * 2);
-      const y = h - pad - ((p - min) / range) * (h - pad * 2);
+      const y =
+        max === min
+          ? h / 2
+          : h - pad - ((p - min) / range) * (h - pad * 2);
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     })
     .join(' ');

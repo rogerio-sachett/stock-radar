@@ -67,7 +67,7 @@ if (!self.define) {
     });
   };
 }
-define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
+define(['./workbox-43e44e5a'], (function (workbox) { 'use strict';
 
   self.skipWaiting();
   workbox.clientsClaim();
@@ -87,7 +87,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": "9a00a7eee6ff8acecf88c23148dac1e0"
   }, {
     "url": "index.html",
-    "revision": "021ace22ea08f742eb41693bc517d139"
+    "revision": "4d5da40d400bf81cc6706138f4bb647a"
   }, {
     "url": "icon.svg",
     "revision": "72c405b1fb2112f08422f395ac2449d7"
@@ -98,13 +98,19 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/workbox-window.prod.es5-Bd17z0YL.js",
     "revision": null
   }, {
-    "url": "assets/web-Cv_AXzRh.js",
+    "url": "assets/web-Bopb-MFE.js",
     "revision": null
   }, {
-    "url": "assets/index-BkwMG7OH.js",
+    "url": "assets/index-vOswOyyO.css",
     "revision": null
   }, {
-    "url": "assets/index-BaaFjI1f.css",
+    "url": "assets/index-B61DRBCJ.js",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/image_81ca8fbd.png",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/image_1480074d.png",
     "revision": null
   }, {
     "url": "apple-touch-icon.png",
@@ -126,7 +132,10 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": "e3dd8bf9a4a48efdbb0036e01cffb326"
   }], {});
   workbox.cleanupOutdatedCaches();
-  workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html")));
+  workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html"), {
+    denylist: [/^\/api\//]
+  }));
+  workbox.registerRoute(/^\/api\/.*/i, new workbox.NetworkOnly(), 'GET');
   workbox.registerRoute(/^https:\/\/fonts\.googleapis\.com\/.*/i, new workbox.CacheFirst({
     "cacheName": "google-fonts-cache",
     plugins: [new workbox.ExpirationPlugin({

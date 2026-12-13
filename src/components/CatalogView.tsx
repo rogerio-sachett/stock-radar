@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Check, Menu, Plus, Search } from 'lucide-react';
 import { CATALOG_ITEMS, MARKET_CATEGORIES, SOURCE_BANNERS } from '../data/assets';
 import { getT } from '../i18n/translations';
 import { AssetCategory, AssetItem, CatalogItem, LangMode, ThemeMode } from '../types';
+import { searchMarketAssets } from '../utils/quotes';
 import { MenuPanel } from './MenuPanel';
 
 interface CatalogViewProps {
@@ -11,6 +12,7 @@ interface CatalogViewProps {
   lang: LangMode;
   onSetTheme: (mode: ThemeMode) => void;
   onSetLang: (lang: LangMode) => void;
+  onOpenConnections?: () => void;
   onResetAll: () => void;
   onBack: () => void;
   onToggleCatalogAsset: (item: CatalogItem) => void;
@@ -23,6 +25,7 @@ export function CatalogView({
   lang,
   onSetTheme,
   onSetLang,
+  onOpenConnections,
   onResetAll,
   onBack,
   onToggleCatalogAsset,
@@ -31,21 +34,77 @@ export function CatalogView({
   const [selectedCat, setSelectedCat] = useState<AssetCategory>('B3');
   const [query, setQuery] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [remoteResults, setRemoteResults] = useState<CatalogItem[]>([]);
+  const [isSearchingMarket, setIsSearchingMarket] = useState(false);
 
   const t = getT(lang);
   const addedTickers = useMemo(() => new Set(assets.map((a) => a.ticker)), [assets]);
 
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      setRemoteResults([]);
+      setIsSearchingMarket(false);
+      return;
+    }
+
+    let active = true;
+    setIsSearchingMarket(true);
+    const timer = setTimeout(() => {
+      searchMarketAssets(q)
+        .then((items) => {
+          if (active) setRemoteResults(items);
+        })
+        .finally(() => {
+          if (active) setIsSearchingMarket(false);
+        });
+    }, 300);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [query]);
+
+  const combinedCatalog = useMemo(() => {
+    const byTicker = new Map<string, CatalogItem>();
+    for (const item of CATALOG_ITEMS) {
+      byTicker.set(item.ticker, item);
+    }
+    for (const a of assets) {
+      if (!byTicker.has(a.ticker)) {
+        byTicker.set(a.ticker, {
+          ticker: a.ticker,
+          name: a.name,
+          category: a.category,
+          source: a.source,
+          defaultPrice: a.price,
+          defaultChange: a.change,
+          currency: a.currency,
+        });
+      }
+    }
+    for (const r of remoteResults) {
+      if (!byTicker.has(r.ticker)) {
+        byTicker.set(r.ticker, r);
+      }
+    }
+    return Array.from(byTicker.values());
+  }, [assets, remoteResults]);
+
   const filteredCatalog = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return CATALOG_ITEMS.filter((item) => {
+    const remoteSet = new Set(remoteResults.map((r) => r.ticker));
+    return combinedCatalog.filter((item) => {
       const matchCat = q ? true : item.category === selectedCat;
       const matchQuery =
         !q ||
         item.ticker.toLowerCase().includes(q) ||
-        item.name.toLowerCase().includes(q);
+        item.name.toLowerCase().includes(q) ||
+        remoteSet.has(item.ticker);
       return matchCat && matchQuery;
     });
-  }, [query, selectedCat]);
+  }, [combinedCatalog, remoteResults, query, selectedCat]);
 
   const cleanQueryTicker = query.trim().toUpperCase();
 
@@ -92,6 +151,14 @@ export function CatalogView({
             lang={lang}
             onSetTheme={onSetTheme}
             onSetLang={onSetLang}
+            onOpenConnections={
+              onOpenConnections
+                ? () => {
+                    setMenuOpen(false);
+                    onOpenConnections();
+                  }
+                : undefined
+            }
             onResetAll={() => {
               onResetAll();
               setMenuOpen(false);
@@ -148,9 +215,16 @@ export function CatalogView({
 
           {/* Catalog Results List */}
           <section className="flex flex-col gap-2.5">
-            <span className="text-[11px] font-medium text-[var(--ra-on-surface-variant)] tracking-wide">
-              {t.cadSectionResults}
-            </span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium text-[var(--ra-on-surface-variant)] tracking-wide">
+                {t.cadSectionResults}
+              </span>
+              {isSearchingMarket && (
+                <span className="text-[11px] text-[var(--ra-secondary)] font-medium">
+                  {t.searchingMarket}
+                </span>
+              )}
+            </div>
 
             {filteredCatalog.length === 0 ? (
               <div className="rounded-2xl border border-[var(--ra-outline-variant)] bg-[var(--ra-surface-lowest)] p-6 text-center flex flex-col items-center gap-3">
@@ -160,7 +234,6 @@ export function CatalogView({
                     type="button"
                     onClick={() => {
                       onAddCustomAsset(cleanQueryTicker, selectedCat, cleanQueryTicker);
-                      setQuery('');
                     }}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ra-primary)] px-4 py-2.5 text-xs font-medium text-[var(--ra-on-primary)]"
                   >

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   CandlestickChart,
@@ -11,20 +11,21 @@ import {
   SearchX,
   Trash2,
 } from 'lucide-react';
-import { MARKET_CATEGORIES } from '../data/assets';
 import { getT } from '../i18n/translations';
 import {
   AssetCategory,
   AssetItem,
-  CategoryFilter,
+  CandlePoint,
   LangMode,
   ThemeMode,
   Watchlist,
 } from '../types';
 import {
+  fetchHistoricalSeries,
   formatChange,
   formatPrice,
   generateSeries,
+  getCachedHistoricalSeries,
   getCategoryShortLabel,
 } from '../utils/quotes';
 import { MenuPanel } from './MenuPanel';
@@ -36,7 +37,6 @@ interface DashboardViewProps {
   assets: AssetItem[];
   watchlists: Watchlist[];
   activeListId: string;
-  activeCategory: CategoryFilter;
   expandedTicker: string | null;
   theme: ThemeMode;
   lang: LangMode;
@@ -45,9 +45,9 @@ interface DashboardViewProps {
   isRefreshing: boolean;
   onSetTheme: (mode: ThemeMode) => void;
   onSetLang: (lang: LangMode) => void;
+  onOpenConnections: () => void;
   onResetAll: () => void;
   onSelectList: (id: string) => void;
-  onSelectCategory: (cat: CategoryFilter) => void;
   onToggleExpand: (ticker: string) => void;
   onRefreshQuotes: () => void;
   onOpenChart: (ticker: string) => void;
@@ -62,7 +62,6 @@ export function DashboardView({
   assets,
   watchlists,
   activeListId,
-  activeCategory,
   expandedTicker,
   theme,
   lang,
@@ -71,9 +70,9 @@ export function DashboardView({
   isRefreshing,
   onSetTheme,
   onSetLang,
+  onOpenConnections,
   onResetAll,
   onSelectList,
-  onSelectCategory,
   onToggleExpand,
   onRefreshQuotes,
   onOpenChart,
@@ -102,10 +101,7 @@ export function DashboardView({
     return assets.filter((a) => activeWatchlist.tickers!.includes(a.ticker));
   }, [assets, activeWatchlist]);
 
-  const filteredAssets = useMemo(() => {
-    if (activeCategory === 'Todos') return assetsInList;
-    return assetsInList.filter((a) => a.category === activeCategory);
-  }, [assetsInList, activeCategory]);
+  const filteredAssets = assetsInList;
 
   const previewAsset = useMemo(() => {
     if (expandedTicker) {
@@ -115,18 +111,51 @@ export function DashboardView({
     return filteredAssets[0] || assets[0] || null;
   }, [expandedTicker, filteredAssets, assets]);
 
+  const [livePreviewCandles, setLivePreviewCandles] = useState<CandlePoint[] | null>(
+    null
+  );
+
+  useEffect(() => {
+    if (!previewAsset) {
+      setLivePreviewCandles(null);
+      return;
+    }
+    let active = true;
+    const cached = getCachedHistoricalSeries(previewAsset.ticker, 'diario');
+    if (cached) {
+      setLivePreviewCandles(cached.candles.slice(-24));
+      return;
+    }
+    setLivePreviewCandles(null);
+    fetchHistoricalSeries(previewAsset, 'diario').then((res) => {
+      if (!active) return;
+      if (res.candles.length > 0) {
+        setLivePreviewCandles(res.candles.slice(-24));
+      }
+    });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewAsset?.ticker, previewAsset?.category]);
+
   const previewSeries = useMemo(() => {
     if (!previewAsset) return [];
+    if (livePreviewCandles && livePreviewCandles.length >= 2) {
+      return livePreviewCandles;
+    }
+    if (previewAsset.spark && previewAsset.spark.length >= 2) {
+      return previewAsset.spark.map((val, idx) => ({
+        open: val,
+        high: val,
+        low: val,
+        close: val,
+        volume: 0,
+        label: `P${idx + 1}`,
+      }));
+    }
     return generateSeries(previewAsset.price, 'diario', 24);
-  }, [previewAsset]);
-
-  const categoriesList: { key: CategoryFilter; label: string }[] = [
-    { key: 'Todos', label: t.allCat },
-    ...MARKET_CATEGORIES.map((c) => ({
-      key: c,
-      label: c === 'ETFs Irlandeses' ? t.irishShort : c,
-    })),
-  ];
+  }, [previewAsset, livePreviewCandles]);
 
   return (
     <div className="min-h-screen bg-[var(--ra-surface)] text-[var(--ra-on-surface)] pb-24">
@@ -188,6 +217,10 @@ export function DashboardView({
             lang={lang}
             onSetTheme={onSetTheme}
             onSetLang={onSetLang}
+            onOpenConnections={() => {
+              setMenuOpen(false);
+              onOpenConnections();
+            }}
             onResetAll={() => {
               onResetAll();
               setMenuOpen(false);
@@ -245,38 +278,13 @@ export function DashboardView({
                 aria-hidden="true"
               />
               <span className="truncate">
-                brapi.dev · Yahoo · CoinGecko ({isLiveSync ? t.liveTag : t.cacheTag})
+                Yahoo Finance · CoinGecko · Tesouro · BCB ({isLiveSync ? t.liveTag : t.cacheTag})
               </span>
             </span>
             <span className="font-mono tabular-nums text-xs text-[var(--ra-on-surface-variant)] shrink-0">
               {syncTime}
             </span>
           </div>
-
-          {/* Market Category Filter Controls */}
-          <nav
-            aria-label="Filtrar por mercado"
-            className="mt-2.5 -mx-4 px-4 lg:mx-0 lg:px-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar"
-          >
-            {categoriesList.map(({ key, label }) => {
-              const active = activeCategory === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => onSelectCategory(key)}
-                  className={`shrink-0 inline-flex items-center justify-center rounded-lg px-3.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors duration-150 ${
-                    active
-                      ? 'bg-[var(--ra-secondary)] text-[var(--ra-on-secondary)]'
-                      : 'bg-[var(--ra-surface-low)] border border-[var(--ra-outline-variant)] text-[var(--ra-on-surface-variant)] hover:bg-[var(--ra-surface-container)]'
-                  }`}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </nav>
         </header>
 
         {/* Main Content Grid */}

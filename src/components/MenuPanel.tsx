@@ -1,4 +1,4 @@
-import { RotateCcw } from 'lucide-react';
+import { Database, RotateCcw } from 'lucide-react';
 import { getT } from '../i18n/translations';
 import { LangMode, ThemeMode } from '../types';
 
@@ -8,6 +8,7 @@ interface MenuPanelProps {
   lang: LangMode;
   onSetTheme: (mode: ThemeMode) => void;
   onSetLang: (lang: LangMode) => void;
+  onOpenConnections?: () => void;
   onResetAll: () => void;
 }
 
@@ -17,6 +18,7 @@ export function MenuPanel({
   lang,
   onSetTheme,
   onSetLang,
+  onOpenConnections,
   onResetAll,
 }: MenuPanelProps) {
   if (!open) return null;
@@ -88,11 +90,22 @@ export function MenuPanel({
         </div>
       </div>
 
-      <div className="border-t border-[var(--ra-outline-variant)] pt-2.5 flex items-center justify-end">
+      <div className="border-t border-[var(--ra-outline-variant)] pt-2.5 flex flex-wrap items-center justify-between gap-2">
+        {onOpenConnections && (
+          <button
+            type="button"
+            onClick={onOpenConnections}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ra-outline-variant)] bg-[var(--ra-surface-low)] px-3 py-1.5 text-[11px] font-medium text-[var(--ra-secondary)] hover:bg-[var(--ra-surface-container)] transition-colors duration-150 whitespace-nowrap shrink-0"
+          >
+            <Database className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{t.menuConnections}</span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={onResetAll}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ra-outline-variant)] bg-[var(--ra-surface-low)] px-3 py-1.5 text-[11px] font-medium text-[var(--ra-loss)] hover:bg-[var(--ra-loss-container)] hover:text-[var(--ra-on-loss-container)] transition-colors duration-150 whitespace-nowrap shrink-0"
+          className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-[var(--ra-outline-variant)] bg-[var(--ra-surface-low)] px-3 py-1.5 text-[11px] font-medium text-[var(--ra-loss)] hover:bg-[var(--ra-loss-container)] hover:text-[var(--ra-on-loss-container)] transition-colors duration-150 whitespace-nowrap shrink-0"
         >
           <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
           <span>{t.menuReset}</span>

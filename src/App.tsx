@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   DEFAULT_ASSETS,
   DEFAULT_CHART_STATE,
@@ -9,12 +9,12 @@ import {
 import { CatalogView } from './components/CatalogView';
 import { ChartView } from './components/ChartView';
 import { DashboardView } from './components/DashboardView';
+import { ConnectionStatusModal } from './components/Modals';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import {
   AssetCategory,
   AssetItem,
   CatalogItem,
-  CategoryFilter,
   ChartState,
   LangMode,
   ThemeMode,
@@ -72,14 +72,6 @@ export default function App() {
     }
   });
 
-  const [activeCategory, setActiveCategory] = useState<CategoryFilter>(() => {
-    try {
-      return (localStorage.getItem(STORAGE_KEYS.activeCategory) as CategoryFilter) || 'Todos';
-    } catch {
-      return 'Todos';
-    }
-  });
-
   const [expandedTicker, setExpandedTicker] = useState<string | null>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.expanded);
@@ -91,7 +83,21 @@ export default function App() {
 
   const [chartState, setChartState] = useState<ChartState>(() => {
     const saved = readStoredJson<Partial<ChartState>>(STORAGE_KEYS.chartState, {});
-    return { ...DEFAULT_CHART_STATE, ...saved };
+    if (!saved || !saved.schemaVersion || saved.schemaVersion < 2) {
+      return {
+        ...DEFAULT_CHART_STATE,
+        currentTicker: saved?.currentTicker || DEFAULT_CHART_STATE.currentTicker,
+        showVolume: saved?.showVolume ?? DEFAULT_CHART_STATE.showVolume,
+        fibByTicker: saved?.fibByTicker || {},
+      };
+    }
+    return {
+      ...DEFAULT_CHART_STATE,
+      ...saved,
+      trendsByTicker: saved.trendsByTicker || {},
+      rulersByTicker: saved.rulersByTicker || {},
+      fibByTicker: saved.fibByTicker || {},
+    };
   });
 
   const [syncTime, setSyncTime] = useState<string>(() =>
@@ -99,6 +105,7 @@ export default function App() {
   );
   const [isLiveSync, setIsLiveSync] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [connectionsModalOpen, setConnectionsModalOpen] = useState(false);
 
   // Sync theme attribute on <html> and native Android StatusBar
   useEffect(() => {
@@ -148,12 +155,6 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEYS.activeCategory, activeCategory);
-    } catch {}
-  }, [activeCategory]);
-
-  useEffect(() => {
-    try {
       localStorage.setItem(STORAGE_KEYS.expanded, expandedTicker || '');
     } catch {}
   }, [expandedTicker]);
@@ -164,28 +165,55 @@ export default function App() {
     } catch {}
   }, [chartState]);
 
-  const handleRefreshQuotes = useCallback(
-    async (isManual: boolean) => {
-      setIsRefreshing(true);
-      try {
-        const result = await fetchLiveQuotes(assets, isManual);
-        setAssets(result.assets);
-        setSyncTime(result.timestamp);
-        setIsLiveSync(result.updatedCount > 0);
-      } finally {
-        setIsRefreshing(false);
+  const assetsRef = useRef<AssetItem[]>(assets);
+  assetsRef.current = assets;
+
+  const handleRefreshQuotes = useCallback(async (isManual: boolean) => {
+    setIsRefreshing(true);
+    try {
+      const snapshot = assetsRef.current;
+      const result = await fetchLiveQuotes(snapshot, isManual);
+      if (result.updatedCount > 0) {
+        const byTicker = new Map(result.assets.map((a) => [a.ticker, a]));
+        setAssets((prev) => prev.map((a) => byTicker.get(a.ticker) ?? a));
       }
+      setSyncTime(result.timestamp);
+      setIsLiveSync(result.updatedCount > 0);
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, []);
+
+  const handleSyncAssetQuote = useCallback(
+    (
+      ticker: string,
+      patch: { price: number; change?: number; source?: string }
+    ) => {
+      setAssets((prev) =>
+        prev.map((a) =>
+          a.ticker === ticker
+            ? {
+                ...a,
+                price: patch.price,
+                change:
+                  typeof patch.change === 'number' ? patch.change : a.change,
+                source: patch.source || a.source,
+              }
+            : a
+        )
+      );
     },
-    [assets]
+    []
   );
 
   // Initial background quote fetch
   useEffect(() => {
     let active = true;
-    fetchLiveQuotes(assets, false).then((result) => {
+    fetchLiveQuotes(assetsRef.current, false).then((result) => {
       if (!active) return;
       if (result.updatedCount > 0) {
-        setAssets(result.assets);
+        const byTicker = new Map(result.assets.map((a) => [a.ticker, a]));
+        setAssets((prev) => prev.map((a) => byTicker.get(a.ticker) ?? a));
         setIsLiveSync(true);
       }
       setSyncTime(result.timestamp);
@@ -193,8 +221,6 @@ export default function App() {
     return () => {
       active = false;
     };
-    // Run once on initial mount
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleResetAll = () => {
@@ -204,7 +230,6 @@ export default function App() {
     setAssets(DEFAULT_ASSETS);
     setWatchlists(DEFAULT_WATCHLISTS);
     setActiveListId('all');
-    setActiveCategory('Todos');
     setExpandedTicker('PETR4');
     setChartState(DEFAULT_CHART_STATE);
     setTheme('light');
@@ -216,36 +241,46 @@ export default function App() {
     category: AssetCategory,
     name: string
   ) => {
+    const cleanTicker = ticker.trim().toUpperCase();
+    const currency: 'R$' | 'US$' | 'pts' =
+      cleanTicker === 'WINFUT' || cleanTicker === 'DI1FUT'
+        ? 'pts'
+        : category === 'B3' ||
+            category === 'Tesouro Direto' ||
+            category === 'Futuros BMF'
+          ? 'R$'
+          : 'US$';
+    const newAsset: AssetItem = {
+      ticker: cleanTicker,
+      name,
+      category,
+      source: SOURCE_MAP[category] || 'Yahoo Finance',
+      currency,
+      price: 0,
+      change: 0,
+      spark: [0, 0],
+    };
+
+    let added = false;
     setAssets((prev) => {
-      if (prev.some((a) => a.ticker === ticker)) return prev;
-      const currency: 'R$' | 'US$' | 'pts' =
-        ticker === 'WINFUT' || ticker === 'DI1FUT'
-          ? 'pts'
-          : category === 'B3' ||
-              category === 'Tesouro Direto' ||
-              category === 'Futuros BMF'
-            ? 'R$'
-            : 'US$';
-      const basePrice = +(25 + Math.random() * 110).toFixed(2);
-      const newAsset: AssetItem = {
-        ticker,
-        name,
-        category,
-        source: SOURCE_MAP[category] || 'Yahoo Finance',
-        currency,
-        price: basePrice,
-        change: +((Math.random() - 0.4) * 3).toFixed(2),
-        spark: [
-          +(basePrice * 0.97).toFixed(2),
-          +(basePrice * 0.98).toFixed(2),
-          +(basePrice * 0.99).toFixed(2),
-          +(basePrice * 0.985).toFixed(2),
-          basePrice,
-        ],
-      };
+      if (prev.some((a) => a.ticker === cleanTicker)) return prev;
+      added = true;
       return [newAsset, ...prev];
     });
-    setExpandedTicker(ticker);
+    setExpandedTicker(cleanTicker);
+
+    if (added) {
+      fetchLiveQuotes([newAsset], false).then((res) => {
+        if (res.updatedCount > 0 && res.assets[0]) {
+          const updated = res.assets[0];
+          setAssets((prev) =>
+            prev.map((a) => (a.ticker === cleanTicker ? updated : a))
+          );
+          setIsLiveSync(true);
+          setSyncTime(res.timestamp);
+        }
+      });
+    }
   };
 
   const handleRemoveAsset = (ticker: string) => {
@@ -254,30 +289,46 @@ export default function App() {
   };
 
   const handleToggleCatalogAsset = (item: CatalogItem) => {
+    const p = item.defaultPrice;
+    const newAsset: AssetItem = {
+      ticker: item.ticker,
+      name: item.name,
+      category: item.category,
+      source: item.source,
+      currency: item.currency,
+      price: p,
+      change: item.defaultChange,
+      spark: [
+        +(p * 0.97).toFixed(2),
+        +(p * 0.98).toFixed(2),
+        +(p * 0.99).toFixed(2),
+        +(p * 0.985).toFixed(2),
+        p,
+      ],
+    };
+
+    let wasAdded = false;
     setAssets((prev) => {
       const exists = prev.some((a) => a.ticker === item.ticker);
       if (exists) {
         return prev.filter((a) => a.ticker !== item.ticker);
       }
-      const p = item.defaultPrice;
-      const newAsset: AssetItem = {
-        ticker: item.ticker,
-        name: item.name,
-        category: item.category,
-        source: item.source,
-        currency: item.currency,
-        price: p,
-        change: item.defaultChange,
-        spark: [
-          +(p * 0.97).toFixed(2),
-          +(p * 0.98).toFixed(2),
-          +(p * 0.99).toFixed(2),
-          +(p * 0.985).toFixed(2),
-          p,
-        ],
-      };
+      wasAdded = true;
       return [newAsset, ...prev];
     });
+
+    if (wasAdded) {
+      fetchLiveQuotes([newAsset], false).then((res) => {
+        if (res.updatedCount > 0 && res.assets[0]) {
+          const updated = res.assets[0];
+          setAssets((prev) =>
+            prev.map((a) => (a.ticker === item.ticker ? updated : a))
+          );
+          setIsLiveSync(true);
+          setSyncTime(res.timestamp);
+        }
+      });
+    }
   };
 
   const handleSaveList = (
@@ -324,6 +375,7 @@ export default function App() {
           lang={lang}
           onSetTheme={setTheme}
           onSetLang={setLang}
+          onOpenConnections={() => setConnectionsModalOpen(true)}
           onResetAll={handleResetAll}
           onBack={() => {
             setRoute('dashboard');
@@ -340,8 +392,10 @@ export default function App() {
           lang={lang}
           onSetTheme={setTheme}
           onSetLang={setLang}
+          onOpenConnections={() => setConnectionsModalOpen(true)}
           onResetAll={handleResetAll}
           onUpdateChartState={(updater) => setChartState(updater)}
+          onSyncAssetQuote={handleSyncAssetQuote}
           onBack={() => {
             setRoute('dashboard');
             window.scrollTo({ top: 0, behavior: 'instant' });
@@ -352,7 +406,6 @@ export default function App() {
           assets={assets}
           watchlists={watchlists}
           activeListId={activeListId}
-          activeCategory={activeCategory}
           expandedTicker={expandedTicker}
           theme={theme}
           lang={lang}
@@ -361,9 +414,9 @@ export default function App() {
           isRefreshing={isRefreshing}
           onSetTheme={setTheme}
           onSetLang={setLang}
+          onOpenConnections={() => setConnectionsModalOpen(true)}
           onResetAll={handleResetAll}
           onSelectList={setActiveListId}
-          onSelectCategory={setActiveCategory}
           onToggleExpand={(ticker) =>
             setExpandedTicker((prev) => (prev === ticker ? null : ticker))
           }
@@ -379,6 +432,11 @@ export default function App() {
           onDeleteList={handleDeleteList}
         />
       )}
+      <ConnectionStatusModal
+        open={connectionsModalOpen}
+        lang={lang}
+        onClose={() => setConnectionsModalOpen(false)}
+      />
       <OfflineIndicator lang={lang} />
     </>
   );

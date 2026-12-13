@@ -1,8 +1,29 @@
-import { AssetCategory, AssetItem, CandlePoint, Timeframe } from '../types';
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
+import type {
+  AssetCategory,
+  AssetItem,
+  CandlePoint,
+  CatalogItem,
+  ChartPeriod,
+  Timeframe,
+} from '../types';
+import {
+  buildBcbSeries,
+  buildTesouroSeries,
+  indexTesouroCsv,
+  parseCoinGeckoOhlc,
+  parseYahooChartPayload,
+  parseYahooSearchQuotes,
+  periodToYahooRange,
+  resolveCoinGeckoId,
+  resolveTesouroSpec,
+  resolveYahooSymbol,
+  type TesouroRow,
+} from './marketDataShared';
 
 export function formatPrice(currency: 'R$' | 'US$' | 'pts', val: number): string {
   if (currency === 'pts') {
-    return val.toLocaleString('pt-BR', { maximumFractionDigits: 0 }) + ' pts';
+    return val.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' pts';
   }
   return (
     currency +
@@ -15,7 +36,11 @@ export function formatPrice(currency: 'R$' | 'US$' | 'pts', val: number): string
 }
 
 export function formatAxisPrice(currency: 'R$' | 'US$' | 'pts', val: number): string {
-  if (currency === 'pts') return Math.round(val).toLocaleString('pt-BR');
+  if (currency === 'pts') {
+    return val >= 100
+      ? Math.round(val).toLocaleString('pt-BR')
+      : val.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
   if (val >= 1000) return Math.round(val).toLocaleString('pt-BR');
   return val.toLocaleString('pt-BR', {
     minimumFractionDigits: 2,
@@ -82,157 +107,688 @@ export function generateSeries(base: number, tf: Timeframe, visibleCount: number
   return candles.slice(total - count);
 }
 
-async function fetchWithTimeout(url: string, ms = 3500): Promise<Response> {
+async function fetchWithTimeout(url: string, ms = 8000): Promise<Response> {
   const ctrl = new AbortController();
   const id = setTimeout(() => ctrl.abort(), ms);
   try {
-    return await fetch(url, { signal: ctrl.signal });
+    return await fetch(url, { signal: ctrl.signal, cache: 'no-store' });
   } finally {
     clearTimeout(id);
   }
 }
 
-const COINGECKO_MAP: Record<string, string> = {
-  BTC: 'bitcoin',
-  ETH: 'ethereum',
-  SOL: 'solana',
-  LINK: 'chainlink',
-};
+async function nativeGetJson(url: string, headers: Record<string, string> = {}): Promise<unknown> {
+  const res = await CapacitorHttp.get({
+    url,
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Linux; Android 13) RadarAtivos/1.0',
+      Accept: 'application/json',
+      ...headers,
+    },
+    connectTimeout: 8000,
+    readTimeout: 8000,
+  });
+  if (res.status < 200 || res.status >= 300) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+}
+
+async function nativeGetText(url: string, headers: Record<string, string> = {}): Promise<string> {
+  const res = await CapacitorHttp.get({
+    url,
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Linux; Android 13) RadarAtivos/1.0',
+      ...headers,
+    },
+    connectTimeout: 10000,
+    readTimeout: 10000,
+  });
+  if (res.status < 200 || (res.status >= 300 && res.status !== 206)) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return typeof res.data === 'string' ? res.data : String(res.data ?? '');
+}
+
+const TESOURO_CSV_URL =
+  'https://www.tesourotransparente.gov.br/ckan/dataset/df56aa42-484a-4a59-8184-7676580c81e3/resource/796d2059-14e9-44e3-80c9-2d9e30b405c1/download/precotaxatesourodireto.csv';
+const BCB_CDI_LATEST_URL =
+  'https://api.bcb.gov.br/dados/serie/bcdata.sgs.4389/dados/ultimos/20?formato=json';
+
+let nativeTesouroCache: { rows: TesouroRow[]; expiresAt: number } | null = null;
+async function getNativeTesouroRows(): Promise<TesouroRow[]> {
+  if (nativeTesouroCache && Date.now() < nativeTesouroCache.expiresAt) {
+    return nativeTesouroCache.rows;
+  }
+  const csv = await nativeGetText(TESOURO_CSV_URL, { Range: 'bytes=0-262144' });
+  const rows = indexTesouroCsv(csv);
+  nativeTesouroCache = { rows, expiresAt: Date.now() + 15 * 60_000 };
+  return rows;
+}
+
+export interface HistoricalSeriesResult {
+  candles: CandlePoint[];
+  price: number;
+  change: number | null;
+  source: string;
+  isRealData: boolean;
+}
+
+interface HistoryCacheEntry {
+  data: HistoricalSeriesResult;
+  expiresAt: number;
+}
+const clientHistoryCache = new Map<string, HistoryCacheEntry>();
+
+export function getCachedHistoricalSeries(
+  ticker: string,
+  timeframe: Timeframe,
+  period: ChartPeriod = '6m'
+): HistoricalSeriesResult | null {
+  const key = `${ticker}:${timeframe}:${period}`;
+  const entry = clientHistoryCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    clientHistoryCache.delete(key);
+    return null;
+  }
+  return entry.data;
+}
+
+async function fetchNativeHistoricalSeries(
+  asset: AssetItem,
+  timeframe: Timeframe,
+  period: ChartPeriod
+): Promise<HistoricalSeriesResult | null> {
+  const tesouroSpec = resolveTesouroSpec(asset.ticker);
+  if (tesouroSpec || asset.category === 'Tesouro Direto') {
+    if (!tesouroSpec) return null;
+    const rows = await getNativeTesouroRows();
+    const parsed = buildTesouroSeries(rows, tesouroSpec, timeframe, period);
+    if (!parsed || parsed.candles.length === 0) return null;
+    return {
+      candles: parsed.candles,
+      price: parsed.price,
+      change: parsed.change,
+      source: 'Tesouro Transparente',
+      isRealData: true,
+    };
+  }
+
+  if (asset.ticker === 'DI1FUT') {
+    const data = await nativeGetJson(BCB_CDI_LATEST_URL);
+    if (!Array.isArray(data)) return null;
+    const parsed = buildBcbSeries(
+      data as Array<{ data: string; valor: string }>,
+      timeframe
+    );
+    if (!parsed || parsed.candles.length === 0) return null;
+    return {
+      candles: parsed.candles,
+      price: parsed.price,
+      change: parsed.change,
+      source: 'BCB SGS (CDI)',
+      isRealData: true,
+    };
+  }
+
+  const yahooSym = resolveYahooSymbol(asset.ticker, asset.category);
+  if (!yahooSym) return null;
+
+  const range = periodToYahooRange(period);
+  const interval =
+    timeframe === 'diario' ? '1d' : timeframe === 'semanal' ? '1wk' : '1mo';
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
+    yahooSym
+  )}?range=${range}&interval=${interval}`;
+
+  const json = await nativeGetJson(url);
+  const parsed = parseYahooChartPayload(json, timeframe);
+  if (!parsed || parsed.candles.length === 0) return null;
+
+  const sourceLabel =
+    asset.ticker === 'WINFUT'
+      ? 'Yahoo Finance (^BVSP)'
+      : asset.ticker === 'WDOFUT'
+        ? 'Yahoo Finance (BRL=X)'
+        : asset.category === 'Crypto'
+          ? `Yahoo Finance (${yahooSym})`
+          : 'Yahoo Finance';
+
+  return {
+    candles: parsed.candles,
+    price: parsed.price,
+    change: parsed.change,
+    source: sourceLabel,
+    isRealData: true,
+  };
+}
+
+export async function fetchHistoricalSeries(
+  asset: AssetItem,
+  timeframe: Timeframe,
+  period: ChartPeriod = '6m',
+  forceRefresh = false
+): Promise<HistoricalSeriesResult> {
+  const key = `${asset.ticker}:${timeframe}:${period}`;
+  if (!forceRefresh) {
+    const cached = getCachedHistoricalSeries(asset.ticker, timeframe, period);
+    if (cached) return cached;
+  }
+
+  try {
+    if (Capacitor.isNativePlatform()) {
+      const nativeResult = await fetchNativeHistoricalSeries(
+        asset,
+        timeframe,
+        period
+      );
+      if (nativeResult && nativeResult.candles.length > 0) {
+        clientHistoryCache.set(key, {
+          data: nativeResult,
+          expiresAt: Date.now() + 60_000,
+        });
+        return nativeResult;
+      }
+    } else {
+      const url = `/api/history?symbol=${encodeURIComponent(
+        asset.ticker
+      )}&category=${encodeURIComponent(
+        asset.category
+      )}&timeframe=${encodeURIComponent(timeframe)}&period=${encodeURIComponent(
+        period
+      )}`;
+      const res = await fetchWithTimeout(url, 22_000);
+      if (res.ok) {
+        const json = (await res.json()) as {
+          candles?: CandlePoint[];
+          price?: number;
+          change?: number | null;
+          source?: string;
+          isRealData?: boolean;
+        };
+        if (Array.isArray(json.candles) && json.candles.length > 0) {
+          const result: HistoricalSeriesResult = {
+            candles: json.candles,
+            price:
+              typeof json.price === 'number' && json.price > 0
+                ? json.price
+                : json.candles[json.candles.length - 1].close,
+            change: typeof json.change === 'number' ? json.change : null,
+            source: json.source || asset.source,
+            isRealData: Boolean(json.isRealData ?? true),
+          };
+          clientHistoryCache.set(key, {
+            data: result,
+            expiresAt: Date.now() + 60_000,
+          });
+          return result;
+        }
+      }
+    }
+  } catch {
+    // Graceful fallback when offline or API unreachable
+  }
+
+  // Fallback to browser CoinGecko CORS spot/ohlc for crypto if backend proxy is unavailable
+  const cgId = resolveCoinGeckoId(asset.ticker);
+  if (cgId && !Capacitor.isNativePlatform()) {
+    try {
+      const days = timeframe === 'diario' ? 30 : 365;
+      const res = await fetchWithTimeout(
+        `https://api.coingecko.com/api/v3/coins/${encodeURIComponent(
+          cgId
+        )}/ohlc?vs_currency=usd&days=${days}`,
+        6000
+      );
+      if (res.ok) {
+        const raw = (await res.json()) as Array<[number, number, number, number, number]>;
+        if (Array.isArray(raw) && raw.length > 0) {
+          const candles = parseCoinGeckoOhlc(raw, null, timeframe);
+          if (candles.length > 0) {
+            const result: HistoricalSeriesResult = {
+              candles,
+              price: candles[candles.length - 1].close,
+              change: null,
+              source: 'CoinGecko',
+              isRealData: true,
+            };
+            clientHistoryCache.set(key, {
+              data: result,
+              expiresAt: Date.now() + 60_000,
+            });
+            return result;
+          }
+        }
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+
+  return {
+    candles: generateSeries(asset.price, timeframe, 60),
+    price: asset.price,
+    change: asset.change,
+    source: asset.source,
+    isRealData: false,
+  };
+}
+
+interface QuotePatch {
+  price: number;
+  change: number;
+  spark: number[];
+  source: string;
+}
+
+async function fetchQuotesNative(
+  currentAssets: AssetItem[]
+): Promise<{ quotes: Record<string, QuotePatch>; updatedCount: number }> {
+  const quotes: Record<string, QuotePatch> = {};
+  let updatedCount = 0;
+
+  // 1. CoinGecko batch for known crypto tickers
+  const cgIds = currentAssets
+    .map((a) => resolveCoinGeckoId(a.ticker))
+    .filter((id): id is string => Boolean(id));
+  let cgMap: Record<string, { usd?: number; usd_24h_change?: number }> = {};
+  if (cgIds.length > 0) {
+    try {
+      const unique = Array.from(new Set(cgIds));
+      cgMap = (await nativeGetJson(
+        `https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(
+          unique.join(',')
+        )}&vs_currencies=usd&include_24hr_change=true`
+      )) as Record<string, { usd?: number; usd_24h_change?: number }>;
+    } catch {
+      cgMap = {};
+    }
+  }
+
+  // 2. Parallel per-asset fetch via CapacitorHttp (no WebView CORS!)
+  const settled = await Promise.allSettled(
+    currentAssets.map(async (asset) => {
+      // Tesouro Direto
+      const tesouroSpec = resolveTesouroSpec(asset.ticker);
+      if (tesouroSpec || asset.category === 'Tesouro Direto') {
+        if (!tesouroSpec) return null;
+        const rows = await getNativeTesouroRows();
+        const parsed = buildTesouroSeries(rows, tesouroSpec, 'diario');
+        if (!parsed) return null;
+        return {
+          ticker: asset.ticker,
+          patch: {
+            price: parsed.price,
+            change: parsed.change,
+            spark: parsed.spark,
+            source: 'Tesouro Transparente',
+          },
+        };
+      }
+
+      // BCB CDI (DI1FUT)
+      if (asset.ticker === 'DI1FUT') {
+        const data = await nativeGetJson(BCB_CDI_LATEST_URL);
+        if (!Array.isArray(data)) return null;
+        const parsed = buildBcbSeries(
+          data as Array<{ data: string; valor: string }>,
+          'diario'
+        );
+        if (!parsed) return null;
+        return {
+          ticker: asset.ticker,
+          patch: {
+            price: parsed.price,
+            change: parsed.change,
+            spark: parsed.spark,
+            source: 'BCB SGS (CDI)',
+          },
+        };
+      }
+
+      // Crypto / Yahoo Finance
+      const yahooSym = resolveYahooSymbol(asset.ticker, asset.category);
+      let spark = asset.spark;
+      let yPrice: number | null = null;
+      let yChange: number | null = null;
+
+      if (yahooSym) {
+        try {
+          const json = await nativeGetJson(
+            `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
+              yahooSym
+            )}?range=1mo&interval=1d`
+          );
+          const parsed = parseYahooChartPayload(json, 'diario');
+          if (parsed) {
+            yPrice = parsed.price;
+            yChange = parsed.change;
+            if (parsed.spark.length >= 2) spark = parsed.spark;
+          }
+        } catch {
+          // Ignore if Yahoo fails
+        }
+      }
+
+      const cgId = resolveCoinGeckoId(asset.ticker);
+      const cg = cgId ? cgMap[cgId] : undefined;
+      if (cg && typeof cg.usd === 'number' && cg.usd > 0) {
+        return {
+          ticker: asset.ticker,
+          patch: {
+            price: +cg.usd.toFixed(2),
+            change:
+              typeof cg.usd_24h_change === 'number'
+                ? +cg.usd_24h_change.toFixed(2)
+                : yChange ?? asset.change,
+            spark,
+            source: 'CoinGecko',
+          },
+        };
+      }
+
+      if (yPrice !== null && yPrice > 0) {
+        const sourceLabel =
+          asset.ticker === 'WINFUT'
+            ? 'Yahoo Finance (^BVSP)'
+            : asset.ticker === 'WDOFUT'
+              ? 'Yahoo Finance (BRL=X)'
+              : 'Yahoo Finance';
+        return {
+          ticker: asset.ticker,
+          patch: {
+            price: yPrice,
+            change: yChange ?? asset.change,
+            spark,
+            source: sourceLabel,
+          },
+        };
+      }
+
+      return null;
+    })
+  );
+
+  for (const res of settled) {
+    if (res.status === 'fulfilled' && res.value) {
+      quotes[res.value.ticker] = res.value.patch;
+      updatedCount++;
+    }
+  }
+
+  return { quotes, updatedCount };
+}
 
 export async function fetchLiveQuotes(
   currentAssets: AssetItem[],
-  isManual: boolean
+  _isManual: boolean
 ): Promise<{ assets: AssetItem[]; updatedCount: number; timestamp: string }> {
-  let nextAssets = [...currentAssets];
+  let quotes: Record<string, QuotePatch> = {};
   let updatedCount = 0;
 
-  const b3Tickers = nextAssets
-    .filter((a) => a.category === 'B3' || a.ticker === 'IVVB11' || a.ticker === 'BOVA11')
-    .map((a) => a.ticker);
-  const yahooTickers = nextAssets
-    .filter(
-      (a) =>
-        ['USA', 'ETFs', 'ETFs Irlandeses', 'Commodities USA'].includes(a.category) &&
-        a.ticker !== 'IVVB11' &&
-        a.ticker !== 'BOVA11'
-    )
-    .map((a) => a.ticker);
-
-  // 1. CoinGecko (CORS-enabled free API)
-  try {
-    const ids = nextAssets
-      .filter((a) => COINGECKO_MAP[a.ticker])
-      .map((a) => COINGECKO_MAP[a.ticker])
-      .join(',');
-    if (ids) {
-      const res = await fetchWithTimeout(
-        `https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=usd&include_24hr_change=true`
-      );
-      if (res.ok) {
-        const data = await res.json();
-        nextAssets = nextAssets.map((a) => {
-          const id = COINGECKO_MAP[a.ticker];
-          if (id && data[id] && typeof data[id].usd === 'number') {
-            updatedCount++;
-            const p = +data[id].usd.toFixed(2);
-            const c =
-              typeof data[id].usd_24h_change === 'number'
-                ? +data[id].usd_24h_change.toFixed(2)
-                : a.change;
-            return { ...a, price: p, change: c, spark: [...a.spark.slice(1), p] };
-          }
-          return a;
-        });
+  if (currentAssets.length > 0) {
+    try {
+      if (Capacitor.isNativePlatform()) {
+        const nativeRes = await fetchQuotesNative(currentAssets);
+        quotes = nativeRes.quotes;
+        updatedCount = nativeRes.updatedCount;
+      } else {
+        const itemsParam = currentAssets
+          .slice(0, 40)
+          .map((a) => `${a.ticker}:${a.category}`)
+          .join(',');
+        const res = await fetchWithTimeout(
+          `/api/quotes?items=${encodeURIComponent(itemsParam)}`,
+          22_000
+        );
+        if (res.ok) {
+          const data = (await res.json()) as {
+            quotes?: Record<string, QuotePatch>;
+            updatedCount?: number;
+          };
+          quotes = data.quotes ?? {};
+          updatedCount =
+            typeof data.updatedCount === 'number'
+              ? data.updatedCount
+              : Object.keys(quotes).length;
+        }
       }
+    } catch {
+      // Fallback below if /api/quotes is unreachable (e.g., static host)
     }
-  } catch {
-    // Graceful fallback to cache
-  }
 
-  // 2. brapi.dev (B3 free API)
-  try {
-    if (b3Tickers.length > 0) {
-      const res = await fetchWithTimeout(
-        `https://brapi.dev/api/quote/${encodeURIComponent(b3Tickers.slice(0, 6).join(','))}?fundamental=false`
-      );
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data.results)) {
-          const bySym = Object.fromEntries(
-            data.results.map((r: { symbol: string }) => [r.symbol, r])
+    // Minimal CORS-safe fallback when backend is absent
+    if (updatedCount === 0 && !Capacitor.isNativePlatform()) {
+      try {
+        const ids = currentAssets
+          .map((a) => resolveCoinGeckoId(a.ticker))
+          .filter((id): id is string => Boolean(id));
+        if (ids.length > 0) {
+          const cgRes = await fetchWithTimeout(
+            `https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(
+              Array.from(new Set(ids)).join(',')
+            )}&vs_currencies=usd&include_24hr_change=true`,
+            4500
           );
-          nextAssets = nextAssets.map((a) => {
-            const q = bySym[a.ticker] as
-              | { regularMarketPrice?: number; regularMarketChangePercent?: number }
-              | undefined;
-            if (q && typeof q.regularMarketPrice === 'number') {
-              updatedCount++;
-              const p = +q.regularMarketPrice.toFixed(2);
-              const c =
-                typeof q.regularMarketChangePercent === 'number'
-                  ? +q.regularMarketChangePercent.toFixed(2)
-                  : a.change;
-              return { ...a, price: p, change: c, spark: [...a.spark.slice(1), p] };
+          if (cgRes.ok) {
+            const cgData = (await cgRes.json()) as Record<
+              string,
+              { usd?: number; usd_24h_change?: number }
+            >;
+            for (const a of currentAssets) {
+              const id = resolveCoinGeckoId(a.ticker);
+              if (id && cgData[id]?.usd) {
+                const p = +cgData[id].usd!.toFixed(2);
+                quotes[a.ticker] = {
+                  price: p,
+                  change:
+                    typeof cgData[id].usd_24h_change === 'number'
+                      ? +cgData[id].usd_24h_change!.toFixed(2)
+                      : a.change,
+                  spark: [...a.spark.slice(1), p],
+                  source: 'CoinGecko',
+                };
+                updatedCount++;
+              }
             }
-            return a;
-          });
+          }
         }
+      } catch {
+        // Ignore
       }
     }
-  } catch {
-    // Graceful fallback to cache
   }
 
-  // 3. Yahoo Finance v8 chart (may be blocked by CORS in browser; silent fallback)
-  try {
-    if (yahooTickers.length > 0) {
-      const yResults = await Promise.allSettled(
-        yahooTickers.slice(0, 6).map((sym) =>
-          fetchWithTimeout(
-            `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=5d&interval=1d`,
-            2500
-          ).then((r) => (r.ok ? r.json() : null))
-        )
-      );
-      yResults.forEach((res, idx) => {
-        if (
-          res.status === 'fulfilled' &&
-          res.value?.chart?.result?.[0]?.meta &&
-          typeof res.value.chart.result[0].meta.regularMarketPrice === 'number'
-        ) {
-          const meta = res.value.chart.result[0].meta;
-          const sym = yahooTickers[idx];
-          updatedCount++;
-          const p = +meta.regularMarketPrice.toFixed(2);
-          const prev = meta.chartPreviousClose || p;
-          const c = prev ? +(((p - prev) / prev) * 100).toFixed(2) : 0;
-          nextAssets = nextAssets.map((a) =>
-            a.ticker === sym
-              ? { ...a, price: p, change: c, spark: [...a.spark.slice(1), p] }
-              : a
-          );
-        }
-      });
-    }
-  } catch {
-    // Graceful fallback to cache
-  }
-
-  if (updatedCount === 0 && isManual) {
-    nextAssets = nextAssets.map((a) => {
-      const delta = (Math.random() - 0.48) * 0.4;
-      const newPrice = Math.max(0.01, +(a.price * (1 + delta / 100)).toFixed(2));
-      const newChange = +(a.change + delta).toFixed(2);
-      return {
-        ...a,
-        price: newPrice,
-        change: newChange,
-        spark: [...a.spark.slice(1), newPrice],
-      };
-    });
-  }
+  const nextAssets = currentAssets.map((a) => {
+    const q = quotes[a.ticker];
+    if (!q) return a;
+    return {
+      ...a,
+      price: q.price,
+      change: q.change,
+      spark: q.spark && q.spark.length >= 2 ? q.spark : [...a.spark.slice(1), q.price],
+      source: q.source || a.source,
+    };
+  });
 
   const now = new Date();
   const timestamp = now.toTimeString().slice(0, 5);
   return { assets: nextAssets, updatedCount, timestamp };
+}
+
+export interface DataSourceStatus {
+  id: string;
+  name: string;
+  markets: string;
+  ok: boolean;
+  latencyMs: number;
+  error?: string;
+}
+
+export async function checkDataSourcesStatus(): Promise<{
+  checkedAt: string;
+  sources: DataSourceStatus[];
+}> {
+  if (Capacitor.isNativePlatform()) {
+    const checkNative = async (
+      id: string,
+      name: string,
+      markets: string,
+      probe: () => Promise<void>
+    ): Promise<DataSourceStatus> => {
+      const start = Date.now();
+      try {
+        await probe();
+        return { id, name, markets, ok: true, latencyMs: Date.now() - start };
+      } catch (err) {
+        return {
+          id,
+          name,
+          markets,
+          ok: false,
+          latencyMs: Date.now() - start,
+          error: err instanceof Error ? err.message : 'Erro de conexão',
+        };
+      }
+    };
+
+    const sources = await Promise.all([
+      checkNative(
+        'yahoo',
+        'Yahoo Finance',
+        'B3 (.SA), EUA, ETFs, Irlandeses, Commodities, WINFUT/WDOFUT',
+        async () => {
+          const json = (await nativeGetJson(
+            'https://query1.finance.yahoo.com/v8/finance/chart/PETR4.SA?range=5d&interval=1d'
+          )) as { chart?: { result?: unknown[] } };
+          if (!json?.chart?.result?.[0]) throw new Error('Resposta vazia');
+        }
+      ),
+      checkNative(
+        'coingecko',
+        'CoinGecko API v3',
+        'Criptomoedas (BTC, ETH, SOL, LINK)',
+        async () => {
+          const json = (await nativeGetJson(
+            'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd'
+          )) as { bitcoin?: { usd?: number } };
+          if (!json?.bitcoin?.usd) throw new Error('Resposta inválida');
+        }
+      ),
+      checkNative(
+        'tesouro',
+        'Tesouro Transparente',
+        'Tesouro Direto (Selic, IPCA+, Prefixado)',
+        async () => {
+          const txt = await nativeGetText(TESOURO_CSV_URL, { Range: 'bytes=0-1024' });
+          if (!txt) throw new Error('CSV vazio');
+        }
+      ),
+      checkNative(
+        'bcb',
+        'Banco Central SGS',
+        'Taxa DI / CDI (DI1FUT)',
+        async () => {
+          const json = await nativeGetJson(
+            'https://api.bcb.gov.br/dados/serie/bcdata.sgs.4389/dados/ultimos/1?formato=json'
+          );
+          if (!Array.isArray(json) || json.length === 0) {
+            throw new Error('Série indisponível');
+          }
+        }
+      ),
+    ]);
+
+    return {
+      checkedAt: new Date().toTimeString().slice(0, 5),
+      sources,
+    };
+  }
+
+  try {
+    const res = await fetchWithTimeout('/api/sources-status', 10_000);
+    if (res.ok) {
+      return (await res.json()) as {
+        checkedAt: string;
+        sources: DataSourceStatus[];
+      };
+    }
+  } catch {
+    // Fallback below if backend proxy is not running
+  }
+
+  const startCg = Date.now();
+  let cgOk = false;
+  try {
+    const r = await fetchWithTimeout(
+      'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd',
+      5000
+    );
+    cgOk = r.ok;
+  } catch {
+    cgOk = false;
+  }
+
+  return {
+    checkedAt: new Date().toTimeString().slice(0, 5),
+    sources: [
+      {
+        id: 'yahoo',
+        name: 'Yahoo Finance',
+        markets: 'B3 (.SA), EUA, ETFs, Irlandeses, Commodities, WINFUT/WDOFUT',
+        ok: false,
+        latencyMs: 0,
+        error: 'Proxy /api offline',
+      },
+      {
+        id: 'coingecko',
+        name: 'CoinGecko API v3',
+        markets: 'Criptomoedas (BTC, ETH, SOL, LINK)',
+        ok: cgOk,
+        latencyMs: Date.now() - startCg,
+      },
+      {
+        id: 'tesouro',
+        name: 'Tesouro Transparente',
+        markets: 'Tesouro Direto (Selic, IPCA+, Prefixado)',
+        ok: false,
+        latencyMs: 0,
+        error: 'Proxy /api offline',
+      },
+      {
+        id: 'bcb',
+        name: 'Banco Central SGS',
+        markets: 'Taxa DI / CDI (DI1FUT)',
+        ok: false,
+        latencyMs: 0,
+        error: 'Proxy /api offline',
+      },
+    ],
+  };
+}
+
+export async function searchMarketAssets(query: string): Promise<CatalogItem[]> {
+  const q = query.trim();
+  if (q.length < 2) return [];
+
+  try {
+    if (Capacitor.isNativePlatform()) {
+      const url = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(
+        q
+      )}&quotesCount=12&newsCount=0`;
+      const json = await nativeGetJson(url);
+      return parseYahooSearchQuotes(json);
+    }
+
+    const res = await fetchWithTimeout(
+      `/api/search?q=${encodeURIComponent(q)}`,
+      6000
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as { items?: CatalogItem[] };
+    return Array.isArray(data.items) ? data.items : [];
+  } catch {
+    return [];
+  }
 }

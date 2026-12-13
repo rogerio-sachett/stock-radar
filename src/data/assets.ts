@@ -23,35 +23,35 @@ export const MARKET_CATEGORIES: AssetCategory[] = [
 ];
 
 export const SOURCE_MAP: Record<AssetCategory, string> = {
-  B3: 'brapi.dev',
+  B3: 'Yahoo Finance',
   USA: 'Yahoo Finance',
   ETFs: 'Yahoo Finance',
   'ETFs Irlandeses': 'Yahoo Finance',
   Crypto: 'CoinGecko',
   'Tesouro Direto': 'Tesouro Transparente',
-  'Futuros BMF': 'B3 / Investing',
+  'Futuros BMF': 'Yahoo Finance / BCB',
   'Commodities USA': 'Yahoo Finance',
 };
 
 export const SOURCE_BANNERS: Record<'pt' | 'en', Record<AssetCategory, string>> = {
   pt: {
-    B3: 'Fonte ativa: brapi.dev (API pública B3)',
+    B3: 'Fonte ativa: Yahoo Finance (.SA B3 tempo real & histórico)',
     USA: 'Fonte ativa: Yahoo Finance (NYSE / NASDAQ)',
-    ETFs: 'Fonte ativa: Yahoo Finance & brapi.dev',
+    ETFs: 'Fonte ativa: Yahoo Finance (EUA & B3 .SA)',
     'ETFs Irlandeses': 'Fonte ativa: Yahoo Finance (LSE / UCITS .L)',
-    Crypto: 'Fonte ativa: CoinGecko API v3',
+    Crypto: 'Fonte ativa: CoinGecko & Yahoo Finance (-USD)',
     'Tesouro Direto': 'Fonte ativa: Tesouro Transparente (Dados Abertos)',
-    'Futuros BMF': 'Fonte ativa: B3 / Investing (Contratos Futuros)',
+    'Futuros BMF': 'Fonte ativa: Yahoo Finance (^BVSP / BRL=X) & BCB CDI',
     'Commodities USA': 'Fonte ativa: Yahoo Finance (COMEX / NYMEX / CBOT)',
   },
   en: {
-    B3: 'Active source: brapi.dev (B3 public API)',
+    B3: 'Active source: Yahoo Finance (.SA B3 live & historical)',
     USA: 'Active source: Yahoo Finance (NYSE / NASDAQ)',
-    ETFs: 'Active source: Yahoo Finance & brapi.dev',
+    ETFs: 'Active source: Yahoo Finance (US & B3 .SA)',
     'ETFs Irlandeses': 'Active source: Yahoo Finance (LSE / UCITS .L)',
-    Crypto: 'Active source: CoinGecko API v3',
+    Crypto: 'Active source: CoinGecko & Yahoo Finance (-USD)',
     'Tesouro Direto': 'Active source: Tesouro Transparente (Open Data)',
-    'Futuros BMF': 'Active source: B3 / Investing (Futures Contracts)',
+    'Futuros BMF': 'Active source: Yahoo Finance (^BVSP / BRL=X) & BCB CDI',
     'Commodities USA': 'Active source: Yahoo Finance (COMEX / NYMEX / CBOT)',
   },
 };
@@ -133,13 +133,15 @@ export const DEFAULT_WATCHLISTS: Watchlist[] = [
 ];
 
 export const DEFAULT_CHART_STATE: ChartState = {
+  schemaVersion: 2,
   currentTicker: 'PETR4',
-  chartType: 'linha',
+  chartType: 'candle',
   timeframe: 'diario',
+  period: '6m',
   activeTool: 'fibonacci',
   showVolume: true,
-  visibleCount: 24,
-  trendByTicker: {},
-  rulerByTicker: {},
+  visibleCount: 130,
+  trendsByTicker: {},
+  rulersByTicker: {},
   fibByTicker: {},
 };

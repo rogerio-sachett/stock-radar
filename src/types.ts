@@ -44,18 +44,34 @@ export interface Watchlist {
 
 export type ChartType = 'linha' | 'candle';
 export type Timeframe = 'diario' | 'semanal' | 'mensal';
+export type ChartPeriod = '6m' | '1y' | '5y' | 'max';
 export type ChartTool = 'fibonacci' | 'regua' | 'tendencia' | null;
 
+export interface DrawingPoint {
+  offsetFromEnd: number;
+  price: number;
+}
+
+export interface ChartDrawing {
+  id: string;
+  p1: DrawingPoint;
+  p2: DrawingPoint;
+}
+
 export interface ChartState {
+  schemaVersion?: number;
   currentTicker: string;
   chartType: ChartType;
   timeframe: Timeframe;
+  period: ChartPeriod;
   activeTool: ChartTool;
   showVolume: boolean;
   visibleCount: number;
-  trendByTicker: Record<string, [number, number]>;
-  rulerByTicker: Record<string, [number, number]>;
+  trendsByTicker: Record<string, ChartDrawing[]>;
+  rulersByTicker: Record<string, ChartDrawing[]>;
   fibByTicker: Record<string, [number, number]>;
+  trendByTicker?: Record<string, [number, number]>;
+  rulerByTicker?: Record<string, [number, number]>;
 }
 
 export interface CandlePoint {
