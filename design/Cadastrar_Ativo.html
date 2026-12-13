@@ -1,0 +1,542 @@
+<!DOCTYPE html><html lang="pt-BR"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RadarAtivos — Cadastrar Ativo</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="046759befc07d4cb===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'gain': '#0F766E',
+        'on-gain': '#FFFFFF',
+        'gain-container': '#CCFBF1',
+        'on-gain-container': '#115E59',
+        'loss': '#B91C1C',
+        'on-loss': '#FFFFFF',
+        'loss-container': '#FEE2E2',
+        'on-loss-container': '#991B1B',
+        'mid-primary': '#FFB2BA',
+        'mid-on-primary': '#670020',
+        'mid-primary-container': '#9F1239',
+        'mid-on-primary-container': '#FFE4E8',
+        'mid-secondary': '#81D1F0',
+        'mid-on-secondary': '#003544',
+        'mid-secondary-container': '#004D62',
+        'mid-on-secondary-container': '#DEF4FF',
+        'mid-background': '#2B2933',
+        'mid-on-background': '#F1EFF5',
+        'mid-surface': '#2B2933',
+        'mid-surface-container-lowest': '#35323F',
+        'mid-surface-container-low': '#312E3A',
+        'mid-surface-container': '#3B3846',
+        'mid-on-surface': '#F1EFF5',
+        'mid-on-surface-variant': '#C4BFD0',
+        'mid-outline': '#938C9C',
+        'mid-outline-variant': '#4A4656',
+        'light-primary': '#780026',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#9F1239',
+        'light-on-primary-container': '#FFE4E8',
+        'light-secondary': '#006781',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#DEF4FF',
+        'light-on-secondary-container': '#004D62',
+        'light-tertiary': '#004231',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#D1FAE5',
+        'light-on-tertiary-container': '#064E3B',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F9F8FA',
+        'light-on-background': '#1B191D',
+        'light-surface': '#F9F8FA',
+        'light-surface-dim': '#E8E5EC',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F3F1F6',
+        'light-surface-container': '#ECE9F0',
+        'light-surface-container-high': '#E5E1EA',
+        'light-surface-container-highest': '#DDD8E3',
+        'light-on-surface': '#1B191D',
+        'light-surface-variant': '#E6E1EB',
+        'light-on-surface-variant': '#524D59',
+        'light-outline': '#7D7685',
+        'light-outline-variant': '#D4CEDB',
+        'light-inverse-surface': '#2F2C33',
+        'light-inverse-on-surface': '#F4F1F7',
+        'light-inverse-primary': '#FFB2BA',
+        'dark-primary': '#FFB2BA',
+        'dark-on-primary': '#670020',
+        'dark-primary-container': '#9F1239',
+        'dark-on-primary-container': '#FFE4E8',
+        'dark-secondary': '#81D1F0',
+        'dark-on-secondary': '#003544',
+        'dark-secondary-container': '#004D62',
+        'dark-on-secondary-container': '#DEF4FF',
+        'dark-tertiary': '#8BD5B8',
+        'dark-on-tertiary': '#003829',
+        'dark-tertiary-container': '#005C45',
+        'dark-on-tertiary-container': '#BBFFE2',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#161418',
+        'dark-on-background': '#ECE9F0',
+        'dark-surface': '#161418',
+        'dark-surface-dim': '#121014',
+        'dark-surface-bright': '#343038',
+        'dark-surface-container-lowest': '#100E12',
+        'dark-surface-container-low': '#1D1B20',
+        'dark-surface-container': '#242128',
+        'dark-surface-container-high': '#2E2A33',
+        'dark-surface-container-highest': '#38343E',
+        'dark-on-surface': '#ECE9F0',
+        'dark-surface-variant': '#45404D',
+        'dark-on-surface-variant': '#C9C3D1',
+        'dark-outline': '#938C9C',
+        'dark-outline-variant': '#45404D',
+        'dark-inverse-surface': '#ECE9F0',
+        'dark-inverse-on-surface': '#1B191D',
+        'dark-inverse-primary': '#9F1239',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Outfit"', 'sans-serif'],
+        'headline': ['"Outfit"', 'sans-serif'],
+        'title': ['"Geist"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'mono': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* 3 Display Modes: Claro (Papel Marfim), Médio (Bruma Glacial), Escuro (Obsidiana Petróleo) */
+    html[data-theme="light"] body,
+    html[data-theme="light"] .bg-light-surface { background-color: #FAF7F5 !important; color: #1F191C !important; }
+    html[data-theme="light"] .bg-light-surface-container-lowest { background-color: #FFFFFF !important; }
+    html[data-theme="light"] .bg-light-surface-container-low { background-color: #F2ECEA !important; }
+    html[data-theme="light"] .bg-light-surface-container { background-color: #E8E0DD !important; }
+    html[data-theme="light"] .text-light-on-surface { color: #1F191C !important; }
+    html[data-theme="light"] .text-light-on-surface-variant { color: #594F54 !important; }
+    html[data-theme="light"] .border-light-outline-variant { border-color: #DBD2CE !important; }
+    html[data-theme="light"] .divide-light-outline-variant > :not([hidden]) ~ :not([hidden]) { border-color: #DBD2CE !important; }
+
+    html[data-theme="mid"] body,
+    html[data-theme="mid"] .bg-light-surface { background-color: #D7E3EA !important; color: #10232E !important; }
+    html[data-theme="mid"] .bg-light-surface-container-lowest { background-color: #EAF1F5 !important; }
+    html[data-theme="mid"] .bg-light-surface-container-low { background-color: #DFEAEF !important; }
+    html[data-theme="mid"] .bg-light-surface-container { background-color: #C7D7E0 !important; }
+    html[data-theme="mid"] .text-light-on-surface { color: #10232E !important; }
+    html[data-theme="mid"] .text-light-on-surface-variant { color: #3C5563 !important; }
+    html[data-theme="mid"] .border-light-outline-variant { border-color: #AFC3CF !important; }
+    html[data-theme="mid"] .divide-light-outline-variant > :not([hidden]) ~ :not([hidden]) { border-color: #AFC3CF !important; }
+    html[data-theme="mid"] .bg-light-primary { background-color: #005166 !important; color: #FFFFFF !important; }
+    html[data-theme="mid"] .bg-light-secondary { background-color: #780026 !important; color: #FFFFFF !important; }
+    html[data-theme="mid"] .text-light-secondary { color: #005166 !important; }
+
+    html[data-theme="dark"] body,
+    html[data-theme="dark"] .bg-light-surface { background-color: #0E1418 !important; color: #EAF2F5 !important; }
+    html[data-theme="dark"] .bg-light-surface-container-lowest { background-color: #151E24 !important; }
+    html[data-theme="dark"] .bg-light-surface-container-low { background-color: #1A252C !important; }
+    html[data-theme="dark"] .bg-light-surface-container { background-color: #223039 !important; }
+    html[data-theme="dark"] .text-light-on-surface { color: #EAF2F5 !important; }
+    html[data-theme="dark"] .text-light-on-surface-variant { color: #A9C0CC !important; }
+    html[data-theme="dark"] .border-light-outline-variant { border-color: #334550 !important; }
+    html[data-theme="dark"] .divide-light-outline-variant > :not([hidden]) ~ :not([hidden]) { border-color: #334550 !important; }
+    html[data-theme="dark"] .text-light-secondary { color: #81D1F0 !important; }
+    html[data-theme="dark"] .text-loss { color: #FCA5A5 !important; }
+    html[data-theme="dark"] .text-gain { color: #5EEAD4 !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen max-w-[430px] mx-auto bg-light-surface flex flex-col pb-24">
+
+    <!-- Task Flow Header -->
+    <header class="sticky top-0 z-20 bg-light-surface border-b border-light-outline-variant px-lg py-md relative">
+      <div class="flex items-center justify-between gap-sm">
+        <div class="flex items-center gap-sm">
+          <a href="../dashboard-ativos/DashboardAtivos.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Voltar para dashboard" class="inline-flex h-10 w-10 items-center justify-center rounded-full bg-light-surface-container-low text-light-on-surface transition-colors duration-state-change hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-[20px]">arrow_back</span>
+          </a>
+          <div>
+            <h1 id="cad-title" data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Cadastrar ativo</h1>
+            <p id="cad-subtitle" data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Selecione o mercado e a fonte gratuita</p>
+          </div>
+        </div>
+
+        <button id="btn-hamburger" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-expanded="false" aria-controls="hamburger-menu" aria-label="Abrir menu" class="inline-flex h-10 w-10 items-center justify-center rounded-full bg-light-surface-container-low text-light-on-surface transition-colors duration-state-change hover:bg-light-surface-container">
+          <span class="material-symbols-outlined text-[20px]">menu</span>
+        </button>
+      </div>
+
+      <!-- Hamburger Menu Panel -->
+      <div id="hamburger-menu" hidden class="mt-md rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-md shadow-md flex flex-col gap-md">
+        <div class="flex items-center justify-between gap-sm">
+          <span id="lbl-menu-theme" class="font-label text-label-md text-light-on-surface-variant">Modo de tela</span>
+          <div role="group" aria-label="Modo de tela" class="inline-flex items-center rounded-full bg-light-surface-container p-xs gap-xs">
+            <button type="button" data-set-theme="light" class="theme-btn rounded-full bg-light-surface-container-lowest px-sm py-xs font-label text-label-sm text-light-on-surface shadow-sm">Claro</button>
+            <button type="button" data-set-theme="mid" class="theme-btn rounded-full px-sm py-xs font-label text-label-sm text-light-on-surface-variant">Médio</button>
+            <button type="button" data-set-theme="dark" class="theme-btn rounded-full px-sm py-xs font-label text-label-sm text-light-on-surface-variant">Escuro</button>
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-sm">
+          <span id="lbl-menu-lang" class="font-label text-label-md text-light-on-surface-variant">Idioma</span>
+          <div role="group" aria-label="Idioma" class="inline-flex items-center rounded-full bg-light-surface-container p-xs gap-xs">
+            <button type="button" data-set-lang="pt" class="lang-btn rounded-full bg-light-secondary px-sm py-xs font-label text-label-sm text-light-on-secondary">PT-BR</button>
+            <button type="button" data-set-lang="en" class="lang-btn rounded-full px-sm py-xs font-label text-label-sm text-light-on-surface-variant">EN-US</button>
+          </div>
+        </div>
+        <div class="border-t border-light-outline-variant pt-sm flex items-center justify-end">
+          <button id="btn-reset-storage" type="button" class="inline-flex items-center gap-xs rounded-full border border-light-outline-variant bg-light-surface-container-low px-md py-xs font-label text-label-sm text-loss hover:bg-loss-container hover:text-on-loss-container transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">restart_alt</span>
+            <span id="lbl-menu-reset">Resetar preferências e desenhos</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 px-lg pt-lg flex flex-col gap-lg">
+
+      <!-- Search Bar -->
+      <div class="relative">
+        <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-md top-1/2 -translate-y-1/2" aria-hidden="true">search</span>
+        <input id="search-input" type="search" placeholder="Buscar ticker ou nome (ex: WEGE3, VWRA.L, SOL)" class="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-md py-md font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-secondary focus:ring-0">
+      </div>
+
+      <!-- Market Category Chips -->
+      <section class="flex flex-col gap-sm">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant uppercase tracking-wide">Mercado &amp; Fonte Gratuita</span>
+        <div class="flex items-center gap-sm overflow-x-auto no-scrollbar">
+          <button data-cat="B3" aria-pressed="true" type="button" class="cat-btn shrink-0 rounded-full bg-light-secondary px-lg py-sm text-light-on-secondary font-label text-label-md">B3</button>
+          <button data-cat="USA" aria-pressed="false" type="button" class="cat-btn shrink-0 rounded-full bg-light-surface-container-low border border-light-outline-variant px-lg py-sm text-light-on-surface-variant font-label text-label-md">USA</button>
+          <button data-cat="ETFs" aria-pressed="false" type="button" class="cat-btn shrink-0 rounded-full bg-light-surface-container-low border border-light-outline-variant px-lg py-sm text-light-on-surface-variant font-label text-label-md">ETFs</button>
+          <button data-cat="ETFs Irlandeses" aria-pressed="false" type="button" class="cat-btn shrink-0 rounded-full bg-light-surface-container-low border border-light-outline-variant px-lg py-sm text-light-on-surface-variant font-label text-label-md">Irlandeses</button>
+          <button data-cat="Crypto" aria-pressed="false" type="button" class="cat-btn shrink-0 rounded-full bg-light-surface-container-low border border-light-outline-variant px-lg py-sm text-light-on-surface-variant font-label text-label-md">Crypto</button>
+          <button data-cat="Tesouro Direto" aria-pressed="false" type="button" class="cat-btn shrink-0 rounded-full bg-light-surface-container-low border border-light-outline-variant px-lg py-sm text-light-on-surface-variant font-label text-label-md">Tesouro Direto</button>
+          <button data-cat="Futuros BMF" aria-pressed="false" type="button" class="cat-btn shrink-0 rounded-full bg-light-surface-container-low border border-light-outline-variant px-lg py-sm text-light-on-surface-variant font-label text-label-md">Futuros BMF</button>
+          <button data-cat="Commodities USA" aria-pressed="false" type="button" class="cat-btn shrink-0 rounded-full bg-light-surface-container-low border border-light-outline-variant px-lg py-sm text-light-on-surface-variant font-label text-label-md">Commodities USA</button>
+        </div>
+        <p id="source-banner" data-design-text-token="body-sm" class="font-body text-body-sm text-light-secondary">Fonte ativa: brapi.dev (API pública B3)</p>
+      </section>
+
+      <!-- Catalog Results List -->
+      <section class="flex flex-col gap-sm">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant uppercase tracking-wide">Ativos disponíveis</span>
+        <ul id="catalog-list" data-component-id="list-trailing-action" data-component-type="list" data-component-variant="with-trailing-action" class="divide-y divide-light-outline-variant rounded-lg bg-light-surface-container-lowest border border-light-outline-variant overflow-hidden">
+          <!-- Populated by JS -->
+        </ul>
+      </section>
+
+    </main>
+
+    <!-- Bottom Action -->
+    <div class="fixed bottom-0 left-0 right-0 z-20 bg-light-surface border-t border-light-outline-variant px-lg py-md max-w-[430px] mx-auto">
+      <a href="../dashboard-ativos/DashboardAtivos.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="w-full inline-flex items-center justify-center rounded-full bg-light-primary py-md text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors duration-state-change">
+        <span data-design-text-token="label-lg">Concluir e ver dashboard</span>
+      </a>
+    </div>
+
+  </div>
+
+  <script>
+    const CATALOG = [
+      { ticker: 'WEGE3', name: 'WEG ON', category: 'B3', source: 'brapi.dev' },
+      { ticker: 'BBAS3', name: 'Banco do Brasil ON', category: 'B3', source: 'brapi.dev' },
+      { ticker: 'TAEE11', name: 'Taesa Unit', category: 'B3', source: 'brapi.dev' },
+      { ticker: 'MSFT', name: 'Microsoft Corp', category: 'USA', source: 'Yahoo Finance' },
+      { ticker: 'AMZN', name: 'Amazon.com Inc', category: 'USA', source: 'Yahoo Finance' },
+      { ticker: 'GOOGL', name: 'Alphabet Inc', category: 'USA', source: 'Yahoo Finance' },
+      { ticker: 'VOO', name: 'Vanguard S&P 500 ETF', category: 'ETFs', source: 'Yahoo Finance' },
+      { ticker: 'BOVA11', name: 'iShares Ibovespa B3', category: 'ETFs', source: 'brapi.dev' },
+      { ticker: 'VWRA.L', name: 'Vanguard FTSE All-World UCITS', category: 'ETFs Irlandeses', source: 'Yahoo Finance' },
+      { ticker: 'EIMI.L', name: 'iShares Core EM IMI UCITS', category: 'ETFs Irlandeses', source: 'Yahoo Finance' },
+      { ticker: 'SOL', name: 'Solana', category: 'Crypto', source: 'CoinGecko' },
+      { ticker: 'LINK', name: 'Chainlink', category: 'Crypto', source: 'CoinGecko' },
+      { ticker: 'SELIC29', name: 'Tesouro Selic 2029', category: 'Tesouro Direto', source: 'Tesouro Transparente' },
+      { ticker: 'IPCA35', name: 'Tesouro IPCA+ 2035', category: 'Tesouro Direto', source: 'Tesouro Transparente' },
+      { ticker: 'PREF27', name: 'Tesouro Prefixado 2027', category: 'Tesouro Direto', source: 'Tesouro Transparente' },
+      { ticker: 'WINFUT', name: 'Mini Índice Ibovespa', category: 'Futuros BMF', source: 'B3 / Investing' },
+      { ticker: 'WDOFUT', name: 'Mini Dólar Comercial', category: 'Futuros BMF', source: 'B3 / Investing' },
+      { ticker: 'DI1FUT', name: 'Taxa DI Futuro', category: 'Futuros BMF', source: 'B3 / Investing' },
+      { ticker: 'GC=F', name: 'Ouro Futuros (COMEX)', category: 'Commodities USA', source: 'Yahoo Finance' },
+      { ticker: 'CL=F', name: 'Petróleo WTI (NYMEX)', category: 'Commodities USA', source: 'Yahoo Finance' },
+      { ticker: 'ZC=F', name: 'Milho Futuros (CBOT)', category: 'Commodities USA', source: 'Yahoo Finance' }
+    ];
+
+    const SOURCE_INFO = {
+      'B3': 'Fonte ativa: brapi.dev (API pública B3)',
+      'USA': 'Fonte ativa: Yahoo Finance (NYSE / NASDAQ)',
+      'ETFs': 'Fonte ativa: Yahoo Finance & brapi.dev',
+      'ETFs Irlandeses': 'Fonte ativa: Yahoo Finance (LSE / UCITS .L)',
+      'Crypto': 'Fonte ativa: CoinGecko API v3',
+      'Tesouro Direto': 'Fonte ativa: Tesouro Transparente (Dados Abertos)',
+      'Futuros BMF': 'Fonte ativa: B3 / Investing (Contratos Futuros)',
+      'Commodities USA': 'Fonte ativa: Yahoo Finance (COMEX / NYMEX / CBOT)'
+    };
+
+    let selectedCat = 'B3';
+    let savedAssetsList = null;
+    let addedTickers = new Set(['PETR4', 'VALE3', 'ITUB4', 'NVDA', 'AAPL', 'IVVB11', 'QQQ', 'VWRA.L', 'CSPX.L', 'BTC', 'ETH', 'SELIC29', 'IPCA35', 'WINFUT', 'WDOFUT', 'GC=F', 'CL=F']);
+    try {
+      const rawList = localStorage.getItem('radarativos_list');
+      if (rawList) {
+        const parsed = JSON.parse(rawList);
+        if (Array.isArray(parsed)) {
+          savedAssetsList = parsed;
+          addedTickers = new Set(parsed.map(a => a.ticker));
+        }
+      }
+    } catch (e) {}
+
+    function renderCatalog() {
+      const q = document.getElementById('search-input').value.trim().toLowerCase();
+      const items = CATALOG.filter(item => {
+        const matchCat = q ? true : item.category === selectedCat;
+        const matchQuery = !q || item.ticker.toLowerCase().includes(q) || item.name.toLowerCase().includes(q);
+        return matchCat && matchQuery;
+      });
+
+      document.getElementById('source-banner').textContent = SOURCE_INFO[selectedCat];
+      const list = document.getElementById('catalog-list');
+
+      list.innerHTML = items.map(item => {
+        const added = addedTickers.has(item.ticker);
+        return `
+          <li class="flex items-center justify-between gap-md px-lg py-md">
+            <div class="flex flex-col">
+              <div class="flex items-center gap-xs">
+                <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">${item.ticker}</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">${item.source}</span>
+              </div>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">${item.name}</span>
+            </div>
+            <button
+              type="button"
+              data-add-ticker="${item.ticker}"
+              class="shrink-0 inline-flex items-center gap-xs rounded-full px-md py-sm font-label text-label-md transition-colors duration-state-change ${added ? 'bg-gain-container text-on-gain-container' : 'bg-light-surface-container text-light-on-surface hover:bg-light-secondary hover:text-light-on-secondary'}"
+            >
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">${added ? 'check' : 'add'}</span>
+              <span>${added ? 'Na lista' : 'Adicionar'}</span>
+            </button>
+          </li>
+        `;
+      }).join('');
+
+      list.querySelectorAll('button[data-add-ticker]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const t = btn.getAttribute('data-add-ticker');
+          const catItem = CATALOG.find(c => c.ticker === t);
+          if (addedTickers.has(t)) {
+            addedTickers.delete(t);
+            if (Array.isArray(savedAssetsList)) {
+              savedAssetsList = savedAssetsList.filter(a => a.ticker !== t);
+            }
+          } else {
+            addedTickers.add(t);
+            if (catItem) {
+              if (!Array.isArray(savedAssetsList)) savedAssetsList = [];
+              if (!savedAssetsList.some(a => a.ticker === t)) {
+                const currency = catItem.ticker === 'WINFUT' || catItem.ticker === 'DI1FUT'
+                  ? 'pts'
+                  : (catItem.category === 'B3' || catItem.category === 'Tesouro Direto' || catItem.category === 'Futuros BMF') ? 'R$' : 'US$';
+                const basePrice = +(30 + Math.random() * 120).toFixed(2);
+                savedAssetsList.unshift({
+                  ticker: catItem.ticker,
+                  name: catItem.name,
+                  category: catItem.category,
+                  source: catItem.source,
+                  currency,
+                  price: basePrice,
+                  change: +((Math.random() - 0.4) * 3).toFixed(2),
+                  spark: [basePrice * 0.97, basePrice * 0.98, basePrice * 0.99, basePrice * 0.985, basePrice]
+                });
+              }
+            }
+          }
+          if (Array.isArray(savedAssetsList)) {
+            try { localStorage.setItem('radarativos_list', JSON.stringify(savedAssetsList)); } catch (e) {}
+          }
+          renderCatalog();
+        });
+      });
+    }
+
+    document.querySelectorAll('.cat-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedCat = btn.getAttribute('data-cat');
+        document.querySelectorAll('.cat-btn').forEach(b => {
+          const active = b.getAttribute('data-cat') === selectedCat;
+          b.setAttribute('aria-pressed', active ? 'true' : 'false');
+          b.className = active
+            ? 'cat-btn shrink-0 rounded-full bg-light-secondary px-lg py-sm text-light-on-secondary font-label text-label-md'
+            : 'cat-btn shrink-0 rounded-full bg-light-surface-container-low border border-light-outline-variant px-lg py-sm text-light-on-surface-variant font-label text-label-md';
+        });
+        renderCatalog();
+      });
+    });
+
+    let currentTheme = 'light';
+    let currentLang = 'pt';
+    try {
+      currentTheme = localStorage.getItem('radarativos_theme') || 'light';
+      currentLang = localStorage.getItem('radarativos_lang') || 'pt';
+    } catch (e) {}
+
+    const C_I18N = {
+      pt: {
+        modes: { light: 'Claro', mid: 'Médio', dark: 'Escuro' },
+        title: 'Cadastrar ativo',
+        sub: 'Selecione o mercado e a fonte gratuita',
+        search: 'Buscar ticker ou nome (ex: WEGE3, VWRA.L, SOL)',
+        done: 'Concluir e ver dashboard',
+        menuTheme: 'Modo de tela',
+        menuLang: 'Idioma',
+        menuReset: 'Resetar preferências e desenhos'
+      },
+      en: {
+        modes: { light: 'Light', mid: 'Mid', dark: 'Dark' },
+        title: 'Add asset',
+        sub: 'Select market and free data source',
+        search: 'Search ticker or name (e.g., WEGE3, VWRA.L, SOL)',
+        done: 'Done & view dashboard',
+        menuTheme: 'Display mode',
+        menuLang: 'Language',
+        menuReset: 'Reset preferences & drawings'
+      }
+    };
+
+    function applyTheme(mode) {
+      currentTheme = mode;
+      document.documentElement.setAttribute('data-theme', mode);
+      try { localStorage.setItem('radarativos_theme', mode); } catch (e) {}
+      document.querySelectorAll('.theme-btn').forEach(b => {
+        const active = b.getAttribute('data-set-theme') === mode;
+        b.className = active
+          ? 'theme-btn rounded-full bg-light-surface-container-lowest px-sm py-xs font-label text-label-sm text-light-on-surface shadow-sm'
+          : 'theme-btn rounded-full px-sm py-xs font-label text-label-sm text-light-on-surface-variant';
+      });
+    }
+
+    function applyLang(lang) {
+      currentLang = lang;
+      try { localStorage.setItem('radarativos_lang', lang); } catch (e) {}
+      const t = C_I18N[lang];
+      document.querySelectorAll('.theme-btn').forEach(b => {
+        b.textContent = t.modes[b.getAttribute('data-set-theme')];
+      });
+      document.querySelectorAll('.lang-btn').forEach(b => {
+        const active = b.getAttribute('data-set-lang') === lang;
+        b.className = active
+          ? 'lang-btn rounded-full bg-light-secondary px-sm py-xs font-label text-label-sm text-light-on-secondary'
+          : 'lang-btn rounded-full px-sm py-xs font-label text-label-sm text-light-on-surface-variant';
+      });
+      document.getElementById('cad-title').textContent = t.title;
+      document.getElementById('cad-subtitle').textContent = t.sub;
+      document.getElementById('search-input').placeholder = t.search;
+      document.querySelector('a[data-component-id="button-primary"] span').textContent = t.done;
+      document.getElementById('lbl-menu-theme').textContent = t.menuTheme;
+      document.getElementById('lbl-menu-lang').textContent = t.menuLang;
+      document.getElementById('lbl-menu-reset').textContent = t.menuReset;
+    }
+
+    const hamburgerBtn = document.getElementById('btn-hamburger');
+    const hamburgerMenu = document.getElementById('hamburger-menu');
+    hamburgerBtn.addEventListener('click', () => {
+      const willOpen = hamburgerMenu.hidden;
+      hamburgerMenu.hidden = !willOpen;
+      hamburgerBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    });
+
+    document.querySelectorAll('.theme-btn').forEach(btn => {
+      btn.addEventListener('click', () => applyTheme(btn.getAttribute('data-set-theme')));
+    });
+    document.querySelectorAll('.lang-btn').forEach(btn => {
+      btn.addEventListener('click', () => applyLang(btn.getAttribute('data-set-lang')));
+    });
+
+    document.getElementById('btn-reset-storage').addEventListener('click', () => {
+      try {
+        ['radarativos_theme', 'radarativos_lang', 'radarativos_list', 'radarativos_watchlists', 'radarativos_active_list', 'radarativos_active_cat', 'radarativos_expanded', 'radarativos_chart_state'].forEach(k => localStorage.removeItem(k));
+      } catch (e) {}
+      savedAssetsList = null;
+      addedTickers = new Set(['PETR4', 'VALE3', 'ITUB4', 'NVDA', 'AAPL', 'IVVB11', 'QQQ', 'VWRA.L', 'CSPX.L', 'BTC', 'ETH', 'SELIC29', 'IPCA35', 'WINFUT', 'WDOFUT', 'GC=F', 'CL=F']);
+      applyTheme('light');
+      applyLang('pt');
+      renderCatalog();
+      hamburgerMenu.hidden = true;
+      hamburgerBtn.setAttribute('aria-expanded', 'false');
+    });
+
+    document.getElementById('search-input').addEventListener('input', renderCatalog);
+    renderCatalog();
+    applyTheme(currentTheme);
+    applyLang(currentLang);
+  </script>
+
+
+</body></html>

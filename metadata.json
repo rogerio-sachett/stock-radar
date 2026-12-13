@@ -1,0 +1,6 @@
+{
+  "name": "RadarAtivos",
+  "description": "Painel de monitoramento de ativos financeiros multi-mercado (B3, EUA, ETFs, Crypto, Tesouro Direto, Futuros BMF e Commodities) com gráficos interativos, escala logarítmica e ferramentas de análise técnica.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

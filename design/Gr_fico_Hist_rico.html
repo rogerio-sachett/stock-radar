@@ -1,0 +1,1063 @@
+<!DOCTYPE html><html lang="pt-BR"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RadarAtivos — Gráfico Histórico</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="046759befc07d4cb===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'gain': '#0F766E',
+        'on-gain': '#FFFFFF',
+        'gain-container': '#CCFBF1',
+        'on-gain-container': '#115E59',
+        'loss': '#B91C1C',
+        'on-loss': '#FFFFFF',
+        'loss-container': '#FEE2E2',
+        'on-loss-container': '#991B1B',
+        'mid-primary': '#FFB2BA',
+        'mid-on-primary': '#670020',
+        'mid-primary-container': '#9F1239',
+        'mid-on-primary-container': '#FFE4E8',
+        'mid-secondary': '#81D1F0',
+        'mid-on-secondary': '#003544',
+        'mid-secondary-container': '#004D62',
+        'mid-on-secondary-container': '#DEF4FF',
+        'mid-background': '#2B2933',
+        'mid-on-background': '#F1EFF5',
+        'mid-surface': '#2B2933',
+        'mid-surface-container-lowest': '#35323F',
+        'mid-surface-container-low': '#312E3A',
+        'mid-surface-container': '#3B3846',
+        'mid-on-surface': '#F1EFF5',
+        'mid-on-surface-variant': '#C4BFD0',
+        'mid-outline': '#938C9C',
+        'mid-outline-variant': '#4A4656',
+        'light-primary': '#780026',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#9F1239',
+        'light-on-primary-container': '#FFE4E8',
+        'light-secondary': '#006781',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#DEF4FF',
+        'light-on-secondary-container': '#004D62',
+        'light-tertiary': '#004231',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#D1FAE5',
+        'light-on-tertiary-container': '#064E3B',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F9F8FA',
+        'light-on-background': '#1B191D',
+        'light-surface': '#F9F8FA',
+        'light-surface-dim': '#E8E5EC',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F3F1F6',
+        'light-surface-container': '#ECE9F0',
+        'light-surface-container-high': '#E5E1EA',
+        'light-surface-container-highest': '#DDD8E3',
+        'light-on-surface': '#1B191D',
+        'light-surface-variant': '#E6E1EB',
+        'light-on-surface-variant': '#524D59',
+        'light-outline': '#7D7685',
+        'light-outline-variant': '#D4CEDB',
+        'light-inverse-surface': '#2F2C33',
+        'light-inverse-on-surface': '#F4F1F7',
+        'light-inverse-primary': '#FFB2BA',
+        'dark-primary': '#FFB2BA',
+        'dark-on-primary': '#670020',
+        'dark-primary-container': '#9F1239',
+        'dark-on-primary-container': '#FFE4E8',
+        'dark-secondary': '#81D1F0',
+        'dark-on-secondary': '#003544',
+        'dark-secondary-container': '#004D62',
+        'dark-on-secondary-container': '#DEF4FF',
+        'dark-tertiary': '#8BD5B8',
+        'dark-on-tertiary': '#003829',
+        'dark-tertiary-container': '#005C45',
+        'dark-on-tertiary-container': '#BBFFE2',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#161418',
+        'dark-on-background': '#ECE9F0',
+        'dark-surface': '#161418',
+        'dark-surface-dim': '#121014',
+        'dark-surface-bright': '#343038',
+        'dark-surface-container-lowest': '#100E12',
+        'dark-surface-container-low': '#1D1B20',
+        'dark-surface-container': '#242128',
+        'dark-surface-container-high': '#2E2A33',
+        'dark-surface-container-highest': '#38343E',
+        'dark-on-surface': '#ECE9F0',
+        'dark-surface-variant': '#45404D',
+        'dark-on-surface-variant': '#C9C3D1',
+        'dark-outline': '#938C9C',
+        'dark-outline-variant': '#45404D',
+        'dark-inverse-surface': '#ECE9F0',
+        'dark-inverse-on-surface': '#1B191D',
+        'dark-inverse-primary': '#9F1239',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Outfit"', 'sans-serif'],
+        'headline': ['"Outfit"', 'sans-serif'],
+        'title': ['"Geist"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'mono': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+
+    /* 3 Display Modes: Claro (Papel Marfim), Médio (Bruma Glacial), Escuro (Obsidiana Petróleo) */
+    html[data-theme="light"] body,
+    html[data-theme="light"] .bg-light-surface { background-color: #FAF7F5 !important; color: #1F191C !important; }
+    html[data-theme="light"] .bg-light-surface-container-lowest { background-color: #FFFFFF !important; }
+    html[data-theme="light"] .bg-light-surface-container-low { background-color: #F2ECEA !important; }
+    html[data-theme="light"] .bg-light-surface-container { background-color: #E8E0DD !important; }
+    html[data-theme="light"] .text-light-on-surface { color: #1F191C !important; }
+    html[data-theme="light"] .text-light-on-surface-variant { color: #594F54 !important; }
+    html[data-theme="light"] .border-light-outline-variant { border-color: #DBD2CE !important; }
+
+    html[data-theme="mid"] body,
+    html[data-theme="mid"] .bg-light-surface { background-color: #D7E3EA !important; color: #10232E !important; }
+    html[data-theme="mid"] .bg-light-surface-container-lowest { background-color: #EAF1F5 !important; }
+    html[data-theme="mid"] .bg-light-surface-container-low { background-color: #DFEAEF !important; }
+    html[data-theme="mid"] .bg-light-surface-container { background-color: #C7D7E0 !important; }
+    html[data-theme="mid"] .text-light-on-surface { color: #10232E !important; }
+    html[data-theme="mid"] .text-light-on-surface-variant { color: #3C5563 !important; }
+    html[data-theme="mid"] .border-light-outline-variant { border-color: #AFC3CF !important; }
+    html[data-theme="mid"] .bg-light-primary { background-color: #005166 !important; color: #FFFFFF !important; }
+    html[data-theme="mid"] .bg-light-secondary { background-color: #780026 !important; color: #FFFFFF !important; }
+    html[data-theme="mid"] .text-light-secondary { color: #005166 !important; }
+
+    html[data-theme="dark"] body,
+    html[data-theme="dark"] .bg-light-surface { background-color: #0E1418 !important; color: #EAF2F5 !important; }
+    html[data-theme="dark"] .bg-light-surface-container-lowest { background-color: #151E24 !important; }
+    html[data-theme="dark"] .bg-light-surface-container-low { background-color: #1A252C !important; }
+    html[data-theme="dark"] .bg-light-surface-container { background-color: #223039 !important; }
+    html[data-theme="dark"] .text-light-on-surface { color: #EAF2F5 !important; }
+    html[data-theme="dark"] .text-light-on-surface-variant { color: #A9C0CC !important; }
+    html[data-theme="dark"] .border-light-outline-variant { border-color: #334550 !important; }
+    html[data-theme="dark"] .text-light-secondary { color: #81D1F0 !important; }
+    html[data-theme="dark"] .text-loss { color: #FCA5A5 !important; }
+    html[data-theme="dark"] .text-gain { color: #5EEAD4 !important; }
+
+    html.chart-maximized body { overflow: hidden !important; }
+    #chart-card.is-maximized {
+      position: fixed !important;
+      z-index: 60 !important;
+      border-radius: 0 !important;
+      padding: 12px 16px !important;
+      margin: 0 !important;
+      display: flex !important;
+      flex-direction: column !important;
+    }
+    @media (orientation: portrait) {
+      #chart-card.is-maximized {
+        top: 50% !important;
+        left: 50% !important;
+        width: 100vh !important;
+        height: 100vw !important;
+        transform: translate(-50%, -50%) rotate(90deg) !important;
+      }
+    }
+    @media (orientation: landscape) {
+      #chart-card.is-maximized {
+        top: 0 !important;
+        left: 0 !important;
+        width: 100vw !important;
+        height: 100vh !important;
+        transform: none !important;
+      }
+    }
+    #chart-card.is-maximized #chart-container {
+      flex: 1 1 0% !important;
+      height: auto !important;
+      min-height: 0 !important;
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen max-w-[430px] mx-auto bg-light-surface flex flex-col pb-xl">
+
+    <!-- Contextual Header -->
+    <header class="sticky top-0 z-20 bg-light-surface border-b border-light-outline-variant px-lg py-md relative">
+      <div class="flex items-center justify-between gap-sm">
+        <div class="flex items-center gap-sm">
+          <a href="../dashboard-ativos/DashboardAtivos.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Voltar para dashboard" class="inline-flex h-10 w-10 items-center justify-center rounded-full bg-light-surface-container-low text-light-on-surface transition-colors duration-state-change hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-[20px]">arrow_back</span>
+          </a>
+          <div>
+            <div class="flex items-center gap-xs">
+              <h1 id="asset-ticker" data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">PETR4</h1>
+              <span id="asset-category-badge" data-design-text-token="label-sm" class="font-label text-label-sm rounded-full bg-light-secondary-container px-sm py-xs text-light-on-secondary-container">B3</span>
+            </div>
+            <p id="asset-name" data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Petrobras PN · brapi.dev</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-xs">
+          <!-- Asset Switcher -->
+          <select id="asset-selector" aria-label="Selecionar ativo" class="rounded-full border border-light-outline-variant bg-light-surface-container-low px-md py-xs font-mono text-mono-sm text-light-on-surface focus:border-light-secondary focus:ring-0">
+            <option value="PETR4">PETR4</option>
+            <option value="VALE3">VALE3</option>
+            <option value="NVDA">NVDA</option>
+            <option value="VWRA.L">VWRA.L</option>
+            <option value="BTC">BTC</option>
+            <option value="SELIC29">SELIC29</option>
+            <option value="WINFUT">WINFUT</option>
+            <option value="WDOFUT">WDOFUT</option>
+            <option value="GC=F">GC=F</option>
+            <option value="CL=F">CL=F</option>
+          </select>
+          <button id="btn-hamburger" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-expanded="false" aria-controls="hamburger-menu" aria-label="Abrir menu" class="inline-flex h-10 w-10 items-center justify-center rounded-full bg-light-surface-container-low text-light-on-surface transition-colors duration-state-change hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-[20px]">menu</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Hamburger Menu Panel -->
+      <div id="hamburger-menu" hidden class="mt-md rounded-lg border border-light-outline-variant bg-light-surface-container-lowest p-md shadow-md flex flex-col gap-md">
+        <div class="flex items-center justify-between gap-sm">
+          <span id="lbl-menu-theme" class="font-label text-label-md text-light-on-surface-variant">Modo de tela</span>
+          <div role="group" aria-label="Modo de tela" class="inline-flex items-center rounded-full bg-light-surface-container p-xs gap-xs">
+            <button type="button" data-set-theme="light" class="theme-btn rounded-full bg-light-surface-container-lowest px-sm py-xs font-label text-label-sm text-light-on-surface shadow-sm">Claro</button>
+            <button type="button" data-set-theme="mid" class="theme-btn rounded-full px-sm py-xs font-label text-label-sm text-light-on-surface-variant">Médio</button>
+            <button type="button" data-set-theme="dark" class="theme-btn rounded-full px-sm py-xs font-label text-label-sm text-light-on-surface-variant">Escuro</button>
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-sm">
+          <span id="lbl-menu-lang" class="font-label text-label-md text-light-on-surface-variant">Idioma</span>
+          <div role="group" aria-label="Idioma" class="inline-flex items-center rounded-full bg-light-surface-container p-xs gap-xs">
+            <button type="button" data-set-lang="pt" class="lang-btn rounded-full bg-light-secondary px-sm py-xs font-label text-label-sm text-light-on-secondary">PT-BR</button>
+            <button type="button" data-set-lang="en" class="lang-btn rounded-full px-sm py-xs font-label text-label-sm text-light-on-surface-variant">EN-US</button>
+          </div>
+        </div>
+        <div class="border-t border-light-outline-variant pt-sm flex items-center justify-end">
+          <button id="btn-reset-storage" type="button" class="inline-flex items-center gap-xs rounded-full border border-light-outline-variant bg-light-surface-container-low px-md py-xs font-label text-label-sm text-loss hover:bg-loss-container hover:text-on-loss-container transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">restart_alt</span>
+            <span id="lbl-menu-reset">Resetar preferências e desenhos</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 px-lg pt-lg flex flex-col gap-lg">
+
+      <!-- Current Quote Block -->
+      <section class="flex items-center justify-between gap-md">
+        <div>
+          <p id="asset-price" data-design-text-token="display-lg-mobile" class="font-display tabular-nums text-display-lg-mobile text-light-on-surface">R$ 38,42</p>
+          <p id="crosshair-readout" data-design-text-token="mono-sm" class="font-mono tabular-nums text-mono-sm text-light-on-surface-variant mt-xs">Toque no gráfico para inspecionar</p>
+        </div>
+        <span id="asset-variation" data-design-text-token="mono-md" class="font-mono tabular-nums text-mono-md rounded-full bg-gain-container px-md py-xs text-on-gain-container">+1,84%</span>
+      </section>
+
+      <!-- Chart Controls: Type (Linha / Candle) + Timeframe (Diário / Semanal / Mensal) -->
+      <section class="flex flex-col gap-sm">
+        <!-- Chart Type Toggle -->
+        <div data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon" class="w-full">
+          <div role="tablist" aria-label="Tipo de gráfico" class="grid grid-cols-2 rounded-full bg-light-surface-container p-xs">
+            <button role="tab" id="btn-type-linha" data-chart-type="linha" aria-selected="true" tabindex="0" type="button" class="inline-flex items-center justify-center gap-xs rounded-full bg-light-secondary py-sm text-light-on-secondary transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">show_chart</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Linha</span>
+            </button>
+            <button role="tab" id="btn-type-candle" data-chart-type="candle" aria-selected="false" tabindex="-1" type="button" class="inline-flex items-center justify-center gap-xs rounded-full py-sm text-light-on-surface-variant transition-colors duration-state-change ease-state-change hover:text-light-on-surface">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">candlestick_chart</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">Candle</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Timeframe Selector -->
+        <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal" class="w-full">
+          <div role="tablist" aria-label="Período do gráfico" class="grid grid-cols-3 rounded-full bg-light-surface-container p-xs">
+            <button role="tab" data-timeframe="diario" aria-selected="true" tabindex="0" type="button" class="rounded-full bg-light-surface-container-lowest py-sm text-light-on-surface shadow-sm transition-colors duration-state-change ease-state-change">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Diário</span>
+            </button>
+            <button role="tab" data-timeframe="semanal" aria-selected="false" tabindex="-1" type="button" class="rounded-full py-sm text-light-on-surface-variant transition-colors duration-state-change ease-state-change hover:text-light-on-surface">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Semanal</span>
+            </button>
+            <button role="tab" data-timeframe="mensal" aria-selected="false" tabindex="-1" type="button" class="rounded-full py-sm text-light-on-surface-variant transition-colors duration-state-change ease-state-change hover:text-light-on-surface">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Mensal</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Chart Tools Toolbar: Fibonacci, Régua, Tendência, Volume -->
+      <section aria-label="Ferramentas de análise" class="flex items-center justify-between gap-xs">
+        <div class="flex items-center gap-xs overflow-x-auto no-scrollbar">
+          <button id="tool-fibonacci" data-tool="fibonacci" aria-pressed="true" type="button" class="tool-btn shrink-0 inline-flex items-center gap-xs rounded-full bg-light-primary px-sm py-xs text-light-on-primary font-label text-label-md transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">stacked_line_chart</span>
+            <span>Fibonacci</span>
+          </button>
+          <button id="tool-regua" data-tool="regua" aria-pressed="false" type="button" class="tool-btn shrink-0 inline-flex items-center gap-xs rounded-full bg-light-surface-container-low border border-light-outline-variant px-sm py-xs text-light-on-surface-variant font-label text-label-md transition-colors duration-state-change hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">straighten</span>
+            <span>Régua</span>
+          </button>
+          <button id="tool-tendencia" data-tool="tendencia" aria-pressed="false" type="button" class="tool-btn shrink-0 inline-flex items-center gap-xs rounded-full bg-light-surface-container-low border border-light-outline-variant px-sm py-xs text-light-on-surface-variant font-label text-label-md transition-colors duration-state-change hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">trending_up</span>
+            <span>Tendência</span>
+          </button>
+          <button id="btn-toggle-volume" aria-pressed="true" type="button" class="shrink-0 inline-flex items-center gap-xs rounded-full bg-light-secondary px-sm py-xs text-light-on-secondary font-label text-label-md transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">bar_chart</span>
+            <span>Volume</span>
+          </button>
+        </div>
+        <button id="tool-clear" type="button" aria-label="Limpar ferramentas" class="shrink-0 inline-flex h-8 w-8 items-center justify-center rounded-full bg-light-surface-container-low text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">layers_clear</span>
+        </button>
+      </section>
+
+      <!-- Chart Canvas Card -->
+      <article id="chart-card" data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="rounded-lg bg-light-surface-container-lowest p-md border border-light-outline-variant flex flex-col gap-sm">
+        <div id="tool-status-bar" class="flex items-center justify-between gap-xs text-label-sm text-light-on-surface-variant">
+          <span id="tool-hint" class="font-body text-body-sm text-light-secondary truncate">Retração Fibonacci (0% – 100%)</span>
+          <div class="shrink-0 flex items-center gap-xs">
+            <span id="ruler-badge" hidden class="font-mono tabular-nums text-mono-sm rounded-full bg-gain-container px-sm py-xs text-on-gain-container">+4,28% · 12p</span>
+            <span class="font-mono text-mono-sm rounded-full bg-light-surface-container px-sm py-xs text-light-on-surface-variant">LOG</span>
+            <div class="inline-flex items-center rounded-full bg-light-surface-container p-xs gap-xs" aria-label="Alcance de tempo">
+              <button id="btn-zoom-in" type="button" aria-label="Diminuir range" class="inline-flex h-5 w-5 items-center justify-center rounded-full text-light-on-surface-variant hover:text-light-on-surface">
+                <span class="material-symbols-outlined text-[14px]" aria-hidden="true">remove</span>
+              </button>
+              <span id="range-badge" class="font-mono tabular-nums text-mono-sm text-light-on-surface">24p</span>
+              <button id="btn-zoom-out" type="button" aria-label="Aumentar range" class="inline-flex h-5 w-5 items-center justify-center rounded-full text-light-on-surface-variant hover:text-light-on-surface">
+                <span class="material-symbols-outlined text-[14px]" aria-hidden="true">add</span>
+              </button>
+            </div>
+            <button id="btn-maximize-chart" type="button" aria-pressed="false" aria-label="Maximizar gráfico em modo paisagem" class="inline-flex h-7 w-7 items-center justify-center rounded-full bg-light-surface-container text-light-on-surface-variant hover:text-light-on-surface">
+              <span id="icon-maximize-chart" class="material-symbols-outlined text-[16px]" aria-hidden="true">fullscreen</span>
+            </button>
+          </div>
+        </div>
+        <div id="chart-container" class="w-full h-64 relative select-none touch-none">
+          <!-- Interactive SVG Chart injected here -->
+        </div>
+        <div id="chart-x-axis" class="flex items-center justify-between px-xs font-mono tabular-nums text-mono-sm text-light-on-surface-variant">
+          <!-- X-axis dates -->
+        </div>
+      </article>
+
+      <!-- OHLC Metrics Grid -->
+      <section aria-label="Resumo OHLC" class="grid grid-cols-2 gap-sm">
+        <div class="rounded-md bg-light-surface-container-low p-md flex flex-col gap-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Abertura</span>
+          <span id="ohlc-open" data-design-text-token="mono-md" class="font-mono tabular-nums text-mono-md text-light-on-surface">R$ 37,72</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low p-md flex flex-col gap-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Fechamento</span>
+          <span id="ohlc-close" data-design-text-token="mono-md" class="font-mono tabular-nums text-mono-md text-light-on-surface">R$ 38,42</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low p-md flex flex-col gap-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Máxima</span>
+          <span id="ohlc-high" data-design-text-token="mono-md" class="font-mono tabular-nums text-mono-md text-gain">R$ 38,68</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low p-md flex flex-col gap-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Mínima</span>
+          <span id="ohlc-low" data-design-text-token="mono-md" class="font-mono tabular-nums text-mono-md text-loss">R$ 37,45</span>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    const ASSET_CATALOG = {
+      'PETR4': { name: 'Petrobras PN', category: 'B3', source: 'brapi.dev', currency: 'R$', base: 38.42, change: 1.84 },
+      'VALE3': { name: 'Vale ON', category: 'B3', source: 'brapi.dev', currency: 'R$', base: 59.15, change: -0.62 },
+      'NVDA': { name: 'NVIDIA Corp', category: 'USA', source: 'Yahoo Finance', currency: 'US$', base: 142.60, change: 2.41 },
+      'VWRA.L': { name: 'Vanguard FTSE All-World', category: 'ETFs Irlandeses', source: 'Yahoo Finance', currency: 'US$', base: 148.20, change: 0.78 },
+      'BTC': { name: 'Bitcoin', category: 'Crypto', source: 'CoinGecko', currency: 'US$', base: 98450.00, change: 3.26 },
+      'SELIC29': { name: 'Tesouro Selic 2029', category: 'Tesouro Direto', source: 'Tesouro Transparente', currency: 'R$', base: 15842.10, change: 0.04 },
+      'WINFUT': { name: 'Mini Índice Ibovespa', category: 'Futuros BMF', source: 'B3 / Investing', currency: 'pts', base: 128450, change: 0.88 },
+      'WDOFUT': { name: 'Mini Dólar Comercial', category: 'Futuros BMF', source: 'B3 / Investing', currency: 'R$', base: 5.98, change: -0.42 },
+      'GC=F': { name: 'Ouro Futuros (COMEX)', category: 'Commodities USA', source: 'Yahoo Finance', currency: 'US$', base: 2675.40, change: 0.65 },
+      'CL=F': { name: 'Petróleo WTI (NYMEX)', category: 'Commodities USA', source: 'Yahoo Finance', currency: 'US$', base: 71.28, change: -1.12 }
+    };
+
+    const params = new URLSearchParams(window.location.search);
+    let chartState = {
+      currentTicker: 'PETR4',
+      chartType: 'linha',
+      timeframe: 'diario',
+      activeTool: 'fibonacci',
+      showVolume: true,
+      visibleCount: 24,
+      trendByTicker: {},
+      rulerByTicker: {},
+      fibByTicker: {}
+    };
+    try {
+      const rawState = localStorage.getItem('radarativos_chart_state');
+      if (rawState) {
+        const parsed = JSON.parse(rawState);
+        if (parsed && typeof parsed === 'object') {
+          chartState = { ...chartState, ...parsed };
+        }
+      }
+    } catch (e) {}
+
+    const urlTicker = params.get('ticker');
+    let currentTicker = (urlTicker && ASSET_CATALOG[urlTicker])
+      ? urlTicker
+      : (ASSET_CATALOG[chartState.currentTicker] ? chartState.currentTicker : 'PETR4');
+    let chartType = chartState.chartType || 'linha';
+    let timeframe = chartState.timeframe || 'diario';
+    let activeTool = chartState.activeTool !== undefined ? chartState.activeTool : 'fibonacci';
+    let showVolume = chartState.showVolume !== undefined ? !!chartState.showVolume : true;
+    let visibleCount = Math.min(60, Math.max(8, Number(chartState.visibleCount) || 24));
+    let rulerPoints = chartState.rulerByTicker[currentTicker] || [4, 18];
+    let trendPoints = chartState.trendByTicker[currentTicker] || [2, 20];
+    let fibPoints = chartState.fibByTicker[currentTicker] || null;
+    let pendingPoint = null;
+
+    function saveChartState() {
+      chartState.currentTicker = currentTicker;
+      chartState.chartType = chartType;
+      chartState.timeframe = timeframe;
+      chartState.activeTool = activeTool;
+      chartState.showVolume = showVolume;
+      chartState.visibleCount = visibleCount;
+      chartState.trendByTicker[currentTicker] = trendPoints;
+      chartState.rulerByTicker[currentTicker] = rulerPoints;
+      if (fibPoints) chartState.fibByTicker[currentTicker] = fibPoints;
+      else delete chartState.fibByTicker[currentTicker];
+      try { localStorage.setItem('radarativos_chart_state', JSON.stringify(chartState)); } catch (e) {}
+    }
+
+    function syncVolumeUI() {
+      const btn = document.getElementById('btn-toggle-volume');
+      if (!btn) return;
+      btn.setAttribute('aria-pressed', showVolume ? 'true' : 'false');
+      btn.className = showVolume
+        ? 'shrink-0 inline-flex items-center gap-xs rounded-full bg-light-secondary px-sm py-xs text-light-on-secondary font-label text-label-md transition-colors duration-state-change'
+        : 'shrink-0 inline-flex items-center gap-xs rounded-full bg-light-surface-container-low border border-light-outline-variant px-sm py-xs text-light-on-surface-variant font-label text-label-md transition-colors duration-state-change hover:bg-light-surface-container';
+    }
+
+    function syncChartTabsUI() {
+      document.querySelectorAll('[data-chart-type]').forEach(b => {
+        const active = b.getAttribute('data-chart-type') === chartType;
+        b.setAttribute('aria-selected', active ? 'true' : 'false');
+        b.className = active
+          ? 'inline-flex items-center justify-center gap-xs rounded-full bg-light-secondary py-sm text-light-on-secondary transition-colors duration-state-change ease-state-change'
+          : 'inline-flex items-center justify-center gap-xs rounded-full py-sm text-light-on-surface-variant transition-colors duration-state-change ease-state-change hover:text-light-on-surface';
+      });
+      document.querySelectorAll('[data-timeframe]').forEach(b => {
+        const active = b.getAttribute('data-timeframe') === timeframe;
+        b.setAttribute('aria-selected', active ? 'true' : 'false');
+        b.className = active
+          ? 'rounded-full bg-light-surface-container-lowest py-sm text-light-on-surface shadow-sm transition-colors duration-state-change ease-state-change'
+          : 'rounded-full py-sm text-light-on-surface-variant transition-colors duration-state-change ease-state-change hover:text-light-on-surface';
+      });
+    }
+
+    document.getElementById('asset-selector').value = currentTicker;
+    syncChartTabsUI();
+    syncVolumeUI();
+
+    function generateSeries(base, tf) {
+      const total = tf === 'diario' ? 60 : tf === 'semanal' ? 48 : 36;
+      const volPct = tf === 'diario' ? 0.015 : tf === 'semanal' ? 0.032 : 0.055;
+      const candles = [];
+      let prevClose = base * (1 - volPct * 3.1);
+      for (let i = 0; i < total; i++) {
+        const seed = Math.sin((i + 1) * 1.7 + base) * 0.5 + Math.cos((i + 2) * 0.9) * 0.5;
+        const open = Math.max(0.01, prevClose);
+        const close = i === total - 1 ? base : Math.max(0.01, +(open * (1 + seed * volPct)).toFixed(2));
+        const high = Math.max(0.01, +(Math.max(open, close) * (1 + Math.abs(seed) * volPct * 0.65)).toFixed(2));
+        const low = Math.max(0.01, +(Math.min(open, close) * (1 - Math.abs(seed) * volPct * 0.65)).toFixed(2));
+        const volume = Math.round(1000 * (0.6 + Math.abs(seed) * 1.4 + (i % 5 === 0 ? 0.45 : 0)));
+        const label = tf === 'diario' ? `D-${total - i}` : tf === 'semanal' ? `S-${total - i}` : `M-${total - i}`;
+        candles.push({ open, high, low, close, volume, label: i === total - 1 ? 'Hoje' : label });
+        prevClose = close;
+      }
+      const count = Math.min(total, Math.max(8, visibleCount));
+      return candles.slice(total - count);
+    }
+
+    function fmt(currency, v) {
+      if (currency === 'pts') {
+        return v.toLocaleString('pt-BR', { maximumFractionDigits: 0 }) + ' pts';
+      }
+      return currency + ' ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function updateToolUI() {
+      const lang = typeof currentLang !== 'undefined' ? currentLang : 'pt';
+      const hints = (typeof G_I18N !== 'undefined' && G_I18N[lang]) ? G_I18N[lang].hints : {
+        fibonacci: 'Retração Fibonacci (0% – 100%)',
+        regua: 'Régua: toque em 2 pontos para medir',
+        tendencia: 'Linha de tendência: toque em 2 pontos',
+        none: 'Nenhuma ferramenta ativa'
+      };
+      document.getElementById('tool-hint').textContent = activeTool ? hints[activeTool] : hints.none;
+      document.querySelectorAll('.tool-btn').forEach(btn => {
+        const isAct = btn.getAttribute('data-tool') === activeTool;
+        btn.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+        btn.className = isAct
+          ? 'tool-btn shrink-0 inline-flex items-center gap-xs rounded-full bg-light-primary px-sm py-xs text-light-on-primary font-label text-label-md transition-colors duration-state-change'
+          : 'tool-btn shrink-0 inline-flex items-center gap-xs rounded-full bg-light-surface-container-low border border-light-outline-variant px-sm py-xs text-light-on-surface-variant font-label text-label-md transition-colors duration-state-change hover:bg-light-surface-container';
+      });
+    }
+
+    function renderChart() {
+      const meta = ASSET_CATALOG[currentTicker];
+      const series = generateSeries(meta.base, timeframe);
+      const container = document.getElementById('chart-container');
+      const xAxis = document.getElementById('chart-x-axis');
+
+      document.getElementById('range-badge').textContent = `${series.length}p`;
+      document.getElementById('asset-ticker').textContent = currentTicker;
+      document.getElementById('asset-category-badge').textContent = meta.category === 'ETFs Irlandeses' ? 'IE ETF' : meta.category;
+      document.getElementById('asset-name').textContent = `${meta.name} · ${meta.source}`;
+      document.getElementById('asset-price').textContent = fmt(meta.currency, meta.base);
+
+      const varEl = document.getElementById('asset-variation');
+      const isUp = meta.change >= 0;
+      varEl.textContent = (isUp ? '+' : '') + meta.change.toFixed(2).replace('.', ',') + '%';
+      varEl.className = `font-mono tabular-nums text-mono-md rounded-full px-md py-xs ${isUp ? 'bg-gain-container text-on-gain-container' : 'bg-loss-container text-on-loss-container'}`;
+
+      const last = series[series.length - 1];
+      document.getElementById('ohlc-open').textContent = fmt(meta.currency, last.open);
+      document.getElementById('ohlc-close').textContent = fmt(meta.currency, last.close);
+      document.getElementById('ohlc-high').textContent = fmt(meta.currency, Math.max(...series.map(c => c.high)));
+      document.getElementById('ohlc-low').textContent = fmt(meta.currency, Math.min(...series.map(c => c.low)));
+
+      const isMaximized = document.getElementById('chart-card').classList.contains('is-maximized');
+      const W = isMaximized ? 620 : 340, H = 240, padX = 8, padRight = 56, padY = 14;
+      const plotW = W - padX - padRight;
+      const plotRight = W - padRight;
+      const priceBottom = showVolume ? 186 : (H - padY);
+      const priceHeight = priceBottom - padY;
+
+      // Always Logarithmic Y-Scale
+      const allHigh = Math.max(...series.map(d => d.high));
+      const allLow = Math.min(...series.map(d => d.low));
+      const logHigh = Math.log(Math.max(0.0001, allHigh));
+      const logLow = Math.log(Math.max(0.0001, allLow));
+      const logRange = (logHigh - logLow) || 0.01;
+      const yOf = val => padY + ((logHigh - Math.log(Math.max(0.0001, val))) / logRange) * priceHeight;
+      const xOf = idx => padX + (idx / Math.max(1, series.length - 1)) * plotW;
+
+      const fmtAxis = (currency, val) => {
+        if (currency === 'pts') return Math.round(val).toLocaleString('pt-BR');
+        if (val >= 1000) return Math.round(val).toLocaleString('pt-BR');
+        return val.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      };
+
+      let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-full overflow-visible">`;
+      for (let g = 0; g < 4; g++) {
+        const gy = padY + (g / 3) * priceHeight;
+        const axisVal = Math.exp(logHigh - (g / 3) * logRange);
+        svg += `<line x1="0" y1="${gy.toFixed(1)}" x2="${plotRight}" y2="${gy.toFixed(1)}" stroke="#D4CEDB" stroke-dasharray="3 3" stroke-width="1" />`;
+        svg += `<text x="${W - 2}" y="${(gy + 3).toFixed(1)}" text-anchor="end" fill="currentColor" opacity="0.72" font-size="9" font-family="Geist Mono, monospace">${fmtAxis(meta.currency, axisVal)}</text>`;
+      }
+
+      // Optional Volume Histogram Band
+      if (showVolume) {
+        const maxVol = Math.max(...series.map(d => d.volume)) || 1;
+        const volTop = 196;
+        const volH = 38;
+        const stepV = plotW / series.length;
+        const barW = Math.max(2, stepV * 0.62);
+        svg += `<line x1="0" y1="${volTop - 4}" x2="${plotRight}" y2="${volTop - 4}" stroke="#D4CEDB" stroke-width="0.75" opacity="0.6" />`;
+        series.forEach((d, i) => {
+          const bx = padX + stepV * i + (stepV - barW) / 2;
+          const bh = Math.max(2, (d.volume / maxVol) * volH);
+          const by = volTop + (volH - bh);
+          const barColor = d.close >= d.open ? '#0F766E' : '#B91C1C';
+          svg += `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="1" fill="${barColor}" opacity="0.38" />`;
+        });
+      }
+
+      if (chartType === 'linha') {
+        const lineColor = isUp ? '#0F766E' : '#B91C1C';
+        const areaColor = isUp ? 'rgba(15, 118, 110, 0.12)' : 'rgba(185, 28, 28, 0.12)';
+        const pts = series.map((d, i) => `${xOf(i).toFixed(1)},${yOf(d.close).toFixed(1)}`);
+        const areaPts = `${padX},${priceBottom} ${pts.join(' ')} ${plotRight},${priceBottom}`;
+        svg += `<polygon points="${areaPts}" fill="${areaColor}" />`;
+        svg += `<polyline fill="none" stroke="${lineColor}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${pts.join(' ')}" />`;
+      } else {
+        const step = plotW / series.length;
+        const candleW = Math.max(2.5, step * 0.58);
+        series.forEach((d, i) => {
+          const cx = padX + step * i + step / 2;
+          const up = d.close >= d.open;
+          const color = up ? '#0F766E' : '#B91C1C';
+          const yHigh = yOf(d.high);
+          const yLow = yOf(d.low);
+          const yTop = yOf(Math.max(d.open, d.close));
+          const yBot = yOf(Math.min(d.open, d.close));
+          const bodyH = Math.max(2, yBot - yTop);
+          svg += `<line x1="${cx.toFixed(1)}" y1="${yHigh.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${yLow.toFixed(1)}" stroke="${color}" stroke-width="1.5" />`;
+          svg += `<rect x="${(cx - candleW / 2).toFixed(1)}" y="${yTop.toFixed(1)}" width="${candleW.toFixed(1)}" height="${bodyH.toFixed(1)}" rx="1.5" fill="${color}" />`;
+        });
+      }
+
+      // Tool Overlay: Fibonacci (mapped onto log Y scale)
+      const rulerBadge = document.getElementById('ruler-badge');
+      rulerBadge.hidden = true;
+
+      if (activeTool === 'fibonacci') {
+        let fibHigh = allHigh, fibLow = allLow;
+        if (Array.isArray(fibPoints) && fibPoints.length === 2) {
+          const f1 = Math.min(series.length - 1, Math.max(0, fibPoints[0]));
+          const f2 = Math.min(series.length - 1, Math.max(0, fibPoints[1]));
+          const slice = series.slice(Math.min(f1, f2), Math.max(f1, f2) + 1);
+          if (slice.length > 0) {
+            fibHigh = Math.max(...slice.map(s => s.high));
+            fibLow = Math.min(...slice.map(s => s.low));
+          }
+        }
+        const fibRange = fibHigh - fibLow || (allHigh - allLow || 1);
+        const fibs = [
+          { pct: 0, label: '0%', color: '#780026' },
+          { pct: 0.236, label: '23.6%', color: '#006781' },
+          { pct: 0.382, label: '38.2%', color: '#006781' },
+          { pct: 0.5, label: '50.0%', color: '#780026' },
+          { pct: 0.618, label: '61.8%', color: '#006781' },
+          { pct: 1, label: '100%', color: '#780026' }
+        ];
+        fibs.forEach(f => {
+          const val = fibHigh - f.pct * fibRange;
+          const fy = yOf(val);
+          svg += `<line x1="${padX}" y1="${fy.toFixed(1)}" x2="${plotRight}" y2="${fy.toFixed(1)}" stroke="${f.color}" stroke-width="1" stroke-dasharray="4 3" opacity="0.75" />`;
+          svg += `<text x="${plotRight - 2}" y="${(fy - 3).toFixed(1)}" text-anchor="end" fill="${f.color}" font-size="9" font-family="Geist Mono, monospace">${f.label}</text>`;
+        });
+      } else if (activeTool === 'regua') {
+        const i1 = Math.min(series.length - 1, Math.max(0, rulerPoints[0]));
+        const i2 = Math.min(series.length - 1, Math.max(0, rulerPoints[1]));
+        const p1 = series[i1], p2 = series[i2];
+        const x1 = xOf(i1), y1 = yOf(p1.close);
+        const x2 = xOf(i2), y2 = yOf(p2.close);
+        const rx = Math.min(x1, x2), ry = Math.min(y1, y2);
+        const rw = Math.max(4, Math.abs(x2 - x1)), rh = Math.max(4, Math.abs(y2 - y1));
+        const diffPct = ((p2.close - p1.close) / p1.close) * 100;
+        const periods = Math.abs(i2 - i1);
+        const up = diffPct >= 0;
+        const fill = up ? 'rgba(15, 118, 110, 0.14)' : 'rgba(185, 28, 28, 0.14)';
+        const stroke = up ? '#0F766E' : '#B91C1C';
+        svg += `<rect x="${rx.toFixed(1)}" y="${ry.toFixed(1)}" width="${rw.toFixed(1)}" height="${rh.toFixed(1)}" fill="${fill}" stroke="${stroke}" stroke-dasharray="3 2" stroke-width="1.2" />`;
+        svg += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${stroke}" stroke-width="1.5" />`;
+        svg += `<circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="3.5" fill="${stroke}" />`;
+        svg += `<circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="3.5" fill="${stroke}" />`;
+        rulerBadge.hidden = false;
+        rulerBadge.textContent = `${up ? '+' : ''}${diffPct.toFixed(2).replace('.', ',')}% · ${periods}p`;
+        rulerBadge.className = `font-mono tabular-nums text-mono-sm rounded-full px-sm py-xs ${up ? 'bg-gain-container text-on-gain-container' : 'bg-loss-container text-on-loss-container'}`;
+      } else if (activeTool === 'tendencia') {
+        const i1 = Math.min(series.length - 1, Math.max(0, trendPoints[0]));
+        const i2 = Math.min(series.length - 1, Math.max(0, trendPoints[1]));
+        const x1 = xOf(i1), y1 = yOf(series[i1].low);
+        const x2 = xOf(i2), y2 = yOf(series[i2].high);
+        svg += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#780026" stroke-width="2" />`;
+        svg += `<circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="4" fill="#FFFFFF" stroke="#780026" stroke-width="2" />`;
+        svg += `<circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="4" fill="#FFFFFF" stroke="#780026" stroke-width="2" />`;
+      }
+
+      // Interactive hover/tap hitboxes
+      const hitStep = plotW / series.length;
+      series.forEach((d, i) => {
+        const hx = padX + hitStep * i;
+        svg += `<rect x="${hx.toFixed(1)}" y="0" width="${hitStep.toFixed(1)}" height="${H}" fill="transparent" class="cursor-crosshair" data-idx="${i}" />`;
+      });
+
+      svg += `</svg>`;
+      container.innerHTML = svg;
+
+      container.querySelectorAll('rect[data-idx]').forEach(rect => {
+        rect.addEventListener('mouseenter', () => {
+          const d = series[+rect.getAttribute('data-idx')];
+          document.getElementById('crosshair-readout').textContent = `${d.label} · F: ${fmt(meta.currency, d.close)} · Vol: ${d.volume}`;
+        });
+        rect.addEventListener('click', () => {
+          const idx = +rect.getAttribute('data-idx');
+          if (activeTool === 'regua') {
+            if (pendingPoint === null) { pendingPoint = idx; }
+            else { rulerPoints = [pendingPoint, idx]; pendingPoint = null; saveChartState(); renderChart(); }
+          } else if (activeTool === 'tendencia') {
+            if (pendingPoint === null) { pendingPoint = idx; }
+            else { trendPoints = [pendingPoint, idx]; pendingPoint = null; saveChartState(); renderChart(); }
+          } else if (activeTool === 'fibonacci') {
+            if (pendingPoint === null) { pendingPoint = idx; }
+            else { fibPoints = [pendingPoint, idx]; pendingPoint = null; saveChartState(); renderChart(); }
+          }
+        });
+      });
+
+      xAxis.innerHTML = `<span>${series[0].label}</span><span>${series[Math.floor(series.length / 2)].label}</span><span>${series[series.length - 1].label}</span>`;
+    }
+
+    function setRangeCount(nextCount) {
+      const maxForTf = timeframe === 'diario' ? 60 : timeframe === 'semanal' ? 48 : 36;
+      const clamped = Math.min(maxForTf, Math.max(8, Math.round(nextCount)));
+      if (clamped !== visibleCount) {
+        visibleCount = clamped;
+        saveChartState();
+        renderChart();
+      }
+    }
+
+    // Pinch-to-zoom (2 fingers) + wheel zoom on chart container
+    const chartContainerEl = document.getElementById('chart-container');
+    let pinchStartDist = null;
+    let pinchStartCount = visibleCount;
+
+    chartContainerEl.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        pinchStartDist = Math.hypot(dx, dy);
+        pinchStartCount = visibleCount;
+      }
+    }, { passive: true });
+
+    chartContainerEl.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 2 && pinchStartDist) {
+        e.preventDefault();
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 10) {
+          const ratio = pinchStartDist / dist;
+          setRangeCount(pinchStartCount * ratio);
+        }
+      }
+    }, { passive: false });
+
+    chartContainerEl.addEventListener('touchend', (e) => {
+      if (e.touches.length < 2) pinchStartDist = null;
+    });
+
+    chartContainerEl.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      setRangeCount(visibleCount + (e.deltaY > 0 ? 4 : -4));
+    }, { passive: false });
+
+    document.getElementById('btn-zoom-in').addEventListener('click', () => setRangeCount(visibleCount - 6));
+    document.getElementById('btn-zoom-out').addEventListener('click', () => setRangeCount(visibleCount + 6));
+
+    document.getElementById('btn-maximize-chart').addEventListener('click', async () => {
+      const card = document.getElementById('chart-card');
+      const icon = document.getElementById('icon-maximize-chart');
+      const btn = document.getElementById('btn-maximize-chart');
+      const willMax = !card.classList.contains('is-maximized');
+      card.classList.toggle('is-maximized', willMax);
+      document.documentElement.classList.toggle('chart-maximized', willMax);
+      btn.setAttribute('aria-pressed', willMax ? 'true' : 'false');
+      icon.textContent = willMax ? 'fullscreen_exit' : 'fullscreen';
+      try {
+        if (willMax) {
+          if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
+          if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
+        } else {
+          if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
+          if (document.fullscreenElement && document.exitFullscreen) await document.exitFullscreen();
+        }
+      } catch (e) {}
+      renderChart();
+    });
+
+    document.getElementById('btn-toggle-volume').addEventListener('click', () => {
+      showVolume = !showVolume;
+      syncVolumeUI();
+      saveChartState();
+      renderChart();
+    });
+
+    document.querySelectorAll('.tool-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const t = btn.getAttribute('data-tool');
+        activeTool = activeTool === t ? null : t;
+        pendingPoint = null;
+        saveChartState();
+        updateToolUI();
+        renderChart();
+      });
+    });
+
+    document.getElementById('tool-clear').addEventListener('click', () => {
+      activeTool = null;
+      fibPoints = null;
+      pendingPoint = null;
+      saveChartState();
+      updateToolUI();
+      renderChart();
+    });
+
+    document.querySelectorAll('[data-chart-type]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        chartType = btn.getAttribute('data-chart-type');
+        syncChartTabsUI();
+        saveChartState();
+        renderChart();
+      });
+    });
+
+    document.querySelectorAll('[data-timeframe]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        timeframe = btn.getAttribute('data-timeframe');
+        syncChartTabsUI();
+        saveChartState();
+        renderChart();
+      });
+    });
+
+    document.getElementById('asset-selector').addEventListener('change', (e) => {
+      currentTicker = e.target.value;
+      rulerPoints = chartState.rulerByTicker[currentTicker] || [4, 18];
+      trendPoints = chartState.trendByTicker[currentTicker] || [2, 20];
+      fibPoints = chartState.fibByTicker[currentTicker] || null;
+      pendingPoint = null;
+      saveChartState();
+      renderChart();
+    });
+
+    let currentTheme = 'light';
+    let currentLang = 'pt';
+    try {
+      currentTheme = localStorage.getItem('radarativos_theme') || 'light';
+      currentLang = localStorage.getItem('radarativos_lang') || 'pt';
+    } catch (e) {}
+
+    const G_I18N = {
+      pt: {
+        modes: { light: 'Claro', mid: 'Médio', dark: 'Escuro' },
+        readout: 'Toque no gráfico para inspecionar',
+        linha: 'Linha', candle: 'Candle',
+        diario: 'Diário', semanal: 'Semanal', mensal: 'Mensal',
+        regua: 'Régua', tendencia: 'Tendência',
+        open: 'Abertura', close: 'Fechamento', high: 'Máxima', low: 'Mínima',
+        hints: {
+          fibonacci: 'Retração Fibonacci (0% – 100%)',
+          regua: 'Régua: toque em 2 pontos para medir',
+          tendencia: 'Linha de tendência: toque em 2 pontos',
+          none: 'Nenhuma ferramenta ativa'
+        }
+      },
+      en: {
+        modes: { light: 'Light', mid: 'Mid', dark: 'Dark' },
+        readout: 'Tap chart to inspect',
+        linha: 'Line', candle: 'Candle',
+        diario: 'Daily', semanal: 'Weekly', mensal: 'Monthly',
+        regua: 'Ruler', tendencia: 'Trend',
+        open: 'Open', close: 'Close', high: 'High', low: 'Low',
+        hints: {
+          fibonacci: 'Fibonacci Retracement (0% – 100%)',
+          regua: 'Ruler: tap 2 points to measure',
+          tendencia: 'Trend line: tap 2 points',
+          none: 'No active tool'
+        }
+      }
+    };
+
+    function applyTheme(mode) {
+      currentTheme = mode;
+      document.documentElement.setAttribute('data-theme', mode);
+      try { localStorage.setItem('radarativos_theme', mode); } catch (e) {}
+      document.querySelectorAll('.theme-btn').forEach(b => {
+        const active = b.getAttribute('data-set-theme') === mode;
+        b.className = active
+          ? 'theme-btn rounded-full bg-light-surface-container-lowest px-sm py-xs font-label text-label-sm text-light-on-surface shadow-sm'
+          : 'theme-btn rounded-full px-sm py-xs font-label text-label-sm text-light-on-surface-variant';
+      });
+    }
+
+    function applyLang(lang) {
+      currentLang = lang;
+      try { localStorage.setItem('radarativos_lang', lang); } catch (e) {}
+      const t = G_I18N[lang];
+      document.querySelectorAll('.theme-btn').forEach(b => {
+        b.textContent = t.modes[b.getAttribute('data-set-theme')];
+      });
+      document.querySelectorAll('.lang-btn').forEach(b => {
+        const active = b.getAttribute('data-set-lang') === lang;
+        b.className = active
+          ? 'lang-btn rounded-full bg-light-secondary px-sm py-xs font-label text-label-sm text-light-on-secondary'
+          : 'lang-btn rounded-full px-sm py-xs font-label text-label-sm text-light-on-surface-variant';
+      });
+      document.getElementById('crosshair-readout').textContent = t.readout;
+      document.querySelector('#btn-type-linha span:last-child').textContent = t.linha;
+      document.querySelector('#btn-type-candle span:last-child').textContent = t.candle;
+      document.querySelector('[data-timeframe="diario"] span').textContent = t.diario;
+      document.querySelector('[data-timeframe="semanal"] span').textContent = t.semanal;
+      document.querySelector('[data-timeframe="mensal"] span').textContent = t.mensal;
+      document.querySelector('#tool-regua span:last-child').textContent = t.regua;
+      document.querySelector('#tool-tendencia span:last-child').textContent = t.tendencia;
+      const ohlcLabels = document.querySelectorAll('section[aria-label="Resumo OHLC"] > div > span:first-child');
+      if (ohlcLabels.length >= 4) {
+        ohlcLabels[0].textContent = t.open;
+        ohlcLabels[1].textContent = t.close;
+        ohlcLabels[2].textContent = t.high;
+        ohlcLabels[3].textContent = t.low;
+      }
+      document.getElementById('tool-hint').textContent = activeTool ? t.hints[activeTool] : t.hints.none;
+      document.getElementById('lbl-menu-theme').textContent = lang === 'en' ? 'Display mode' : 'Modo de tela';
+      document.getElementById('lbl-menu-lang').textContent = lang === 'en' ? 'Language' : 'Idioma';
+      document.getElementById('lbl-menu-reset').textContent = lang === 'en' ? 'Reset preferences & drawings' : 'Resetar preferências e desenhos';
+    }
+
+    async function fetchLiveQuoteForTicker(sym) {
+      const meta = ASSET_CATALOG[sym];
+      if (!meta) return;
+      const withTimeout = (url, ms = 4000) => {
+        const ctrl = new AbortController();
+        const id = setTimeout(() => ctrl.abort(), ms);
+        return fetch(url, { signal: ctrl.signal }).finally(() => clearTimeout(id));
+      };
+      try {
+        if (sym === 'BTC') {
+          const res = await withTimeout('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true');
+          if (res.ok) {
+            const d = await res.json();
+            if (d.bitcoin && typeof d.bitcoin.usd === 'number') {
+              meta.base = +d.bitcoin.usd.toFixed(2);
+              meta.change = typeof d.bitcoin.usd_24h_change === 'number' ? +d.bitcoin.usd_24h_change.toFixed(2) : meta.change;
+              renderChart();
+              return;
+            }
+          }
+        } else if (meta.category === 'B3') {
+          const res = await withTimeout(`https://brapi.dev/api/quote/${encodeURIComponent(sym)}?fundamental=false`);
+          if (res.ok) {
+            const d = await res.json();
+            const q = d.results && d.results[0];
+            if (q && typeof q.regularMarketPrice === 'number') {
+              meta.base = +q.regularMarketPrice.toFixed(2);
+              meta.change = typeof q.regularMarketChangePercent === 'number' ? +q.regularMarketChangePercent.toFixed(2) : meta.change;
+              renderChart();
+              return;
+            }
+          }
+        } else if (['USA', 'ETFs Irlandeses', 'Commodities USA'].includes(meta.category)) {
+          const res = await withTimeout(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=5d&interval=1d`);
+          if (res.ok) {
+            const d = await res.json();
+            const m = d.chart && d.chart.result && d.chart.result[0] && d.chart.result[0].meta;
+            if (m && typeof m.regularMarketPrice === 'number') {
+              meta.base = +m.regularMarketPrice.toFixed(2);
+              const prev = m.chartPreviousClose || meta.base;
+              meta.change = prev ? +(((meta.base - prev) / prev) * 100).toFixed(2) : meta.change;
+              renderChart();
+              return;
+            }
+          }
+        }
+      } catch (e) {}
+    }
+
+    const hamburgerBtn = document.getElementById('btn-hamburger');
+    const hamburgerMenu = document.getElementById('hamburger-menu');
+    hamburgerBtn.addEventListener('click', () => {
+      const willOpen = hamburgerMenu.hidden;
+      hamburgerMenu.hidden = !willOpen;
+      hamburgerBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    });
+
+    document.querySelectorAll('.theme-btn').forEach(btn => {
+      btn.addEventListener('click', () => applyTheme(btn.getAttribute('data-set-theme')));
+    });
+    document.querySelectorAll('.lang-btn').forEach(btn => {
+      btn.addEventListener('click', () => applyLang(btn.getAttribute('data-set-lang')));
+    });
+
+    document.getElementById('btn-reset-storage').addEventListener('click', () => {
+      try {
+        ['radarativos_theme', 'radarativos_lang', 'radarativos_list', 'radarativos_watchlists', 'radarativos_active_list', 'radarativos_active_cat', 'radarativos_expanded', 'radarativos_chart_state'].forEach(k => localStorage.removeItem(k));
+      } catch (e) {}
+      chartState = { currentTicker: 'PETR4', chartType: 'linha', timeframe: 'diario', activeTool: 'fibonacci', showVolume: true, visibleCount: 24, trendByTicker: {}, rulerByTicker: {}, fibByTicker: {} };
+      currentTicker = 'PETR4';
+      chartType = 'linha';
+      timeframe = 'diario';
+      activeTool = 'fibonacci';
+      showVolume = true;
+      visibleCount = 24;
+      rulerPoints = [4, 18];
+      trendPoints = [2, 20];
+      fibPoints = null;
+      pendingPoint = null;
+      document.getElementById('asset-selector').value = currentTicker;
+      syncChartTabsUI();
+      syncVolumeUI();
+      applyTheme('light');
+      applyLang('pt');
+      updateToolUI();
+      renderChart();
+      hamburgerMenu.hidden = true;
+      hamburgerBtn.setAttribute('aria-expanded', 'false');
+    });
+
+    updateToolUI();
+    renderChart();
+    applyTheme(currentTheme);
+    applyLang(currentLang);
+    fetchLiveQuoteForTicker(currentTicker);
+  </script>
+
+
+</body></html>

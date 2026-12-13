@@ -1,0 +1,373 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  DEFAULT_ASSETS,
+  DEFAULT_CHART_STATE,
+  DEFAULT_WATCHLISTS,
+  SOURCE_MAP,
+  STORAGE_KEYS,
+} from './data/assets';
+import { CatalogView } from './components/CatalogView';
+import { ChartView } from './components/ChartView';
+import { DashboardView } from './components/DashboardView';
+import {
+  AssetCategory,
+  AssetItem,
+  CatalogItem,
+  CategoryFilter,
+  ChartState,
+  LangMode,
+  ThemeMode,
+  ViewRoute,
+  Watchlist,
+} from './types';
+import { fetchLiveQuotes } from './utils/quotes';
+
+function readStoredJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return parsed ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export default function App() {
+  const [route, setRoute] = useState<ViewRoute>('dashboard');
+
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.theme);
+      if (saved === 'light' || saved === 'mid' || saved === 'dark') return saved;
+    } catch {}
+    return 'light';
+  });
+
+  const [lang, setLang] = useState<LangMode>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.lang);
+      if (saved === 'pt' || saved === 'en') return saved;
+    } catch {}
+    return 'pt';
+  });
+
+  const [assets, setAssets] = useState<AssetItem[]>(() => {
+    const saved = readStoredJson<AssetItem[]>(STORAGE_KEYS.assets, []);
+    return Array.isArray(saved) && saved.length > 0 ? saved : DEFAULT_ASSETS;
+  });
+
+  const [watchlists, setWatchlists] = useState<Watchlist[]>(() => {
+    const saved = readStoredJson<Watchlist[]>(STORAGE_KEYS.watchlists, []);
+    return Array.isArray(saved) && saved.length > 0 ? saved : DEFAULT_WATCHLISTS;
+  });
+
+  const [activeListId, setActiveListId] = useState<string>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEYS.activeList) || 'all';
+    } catch {
+      return 'all';
+    }
+  });
+
+  const [activeCategory, setActiveCategory] = useState<CategoryFilter>(() => {
+    try {
+      return (localStorage.getItem(STORAGE_KEYS.activeCategory) as CategoryFilter) || 'Todos';
+    } catch {
+      return 'Todos';
+    }
+  });
+
+  const [expandedTicker, setExpandedTicker] = useState<string | null>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.expanded);
+      return saved !== null ? saved || null : 'PETR4';
+    } catch {
+      return 'PETR4';
+    }
+  });
+
+  const [chartState, setChartState] = useState<ChartState>(() => {
+    const saved = readStoredJson<Partial<ChartState>>(STORAGE_KEYS.chartState, {});
+    return { ...DEFAULT_CHART_STATE, ...saved };
+  });
+
+  const [syncTime, setSyncTime] = useState<string>(() =>
+    new Date().toTimeString().slice(0, 5)
+  );
+  const [isLiveSync, setIsLiveSync] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  // Sync theme attribute on <html>
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem(STORAGE_KEYS.theme, theme);
+    } catch {}
+  }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.lang = lang === 'en' ? 'en-US' : 'pt-BR';
+    try {
+      localStorage.setItem(STORAGE_KEYS.lang, lang);
+    } catch {}
+  }, [lang]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.assets, JSON.stringify(assets));
+    } catch {}
+  }, [assets]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.watchlists, JSON.stringify(watchlists));
+    } catch {}
+  }, [watchlists]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.activeList, activeListId);
+    } catch {}
+  }, [activeListId]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.activeCategory, activeCategory);
+    } catch {}
+  }, [activeCategory]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.expanded, expandedTicker || '');
+    } catch {}
+  }, [expandedTicker]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.chartState, JSON.stringify(chartState));
+    } catch {}
+  }, [chartState]);
+
+  const handleRefreshQuotes = useCallback(
+    async (isManual: boolean) => {
+      setIsRefreshing(true);
+      try {
+        const result = await fetchLiveQuotes(assets, isManual);
+        setAssets(result.assets);
+        setSyncTime(result.timestamp);
+        setIsLiveSync(result.updatedCount > 0);
+      } finally {
+        setIsRefreshing(false);
+      }
+    },
+    [assets]
+  );
+
+  // Initial background quote fetch
+  useEffect(() => {
+    let active = true;
+    fetchLiveQuotes(assets, false).then((result) => {
+      if (!active) return;
+      if (result.updatedCount > 0) {
+        setAssets(result.assets);
+        setIsLiveSync(true);
+      }
+      setSyncTime(result.timestamp);
+    });
+    return () => {
+      active = false;
+    };
+    // Run once on initial mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleResetAll = () => {
+    try {
+      Object.values(STORAGE_KEYS).forEach((k) => localStorage.removeItem(k));
+    } catch {}
+    setAssets(DEFAULT_ASSETS);
+    setWatchlists(DEFAULT_WATCHLISTS);
+    setActiveListId('all');
+    setActiveCategory('Todos');
+    setExpandedTicker('PETR4');
+    setChartState(DEFAULT_CHART_STATE);
+    setTheme('light');
+    setLang('pt');
+  };
+
+  const handleAddQuickAsset = (
+    ticker: string,
+    category: AssetCategory,
+    name: string
+  ) => {
+    setAssets((prev) => {
+      if (prev.some((a) => a.ticker === ticker)) return prev;
+      const currency: 'R$' | 'US$' | 'pts' =
+        ticker === 'WINFUT' || ticker === 'DI1FUT'
+          ? 'pts'
+          : category === 'B3' ||
+              category === 'Tesouro Direto' ||
+              category === 'Futuros BMF'
+            ? 'R$'
+            : 'US$';
+      const basePrice = +(25 + Math.random() * 110).toFixed(2);
+      const newAsset: AssetItem = {
+        ticker,
+        name,
+        category,
+        source: SOURCE_MAP[category] || 'Yahoo Finance',
+        currency,
+        price: basePrice,
+        change: +((Math.random() - 0.4) * 3).toFixed(2),
+        spark: [
+          +(basePrice * 0.97).toFixed(2),
+          +(basePrice * 0.98).toFixed(2),
+          +(basePrice * 0.99).toFixed(2),
+          +(basePrice * 0.985).toFixed(2),
+          basePrice,
+        ],
+      };
+      return [newAsset, ...prev];
+    });
+    setExpandedTicker(ticker);
+  };
+
+  const handleRemoveAsset = (ticker: string) => {
+    setAssets((prev) => prev.filter((a) => a.ticker !== ticker));
+    if (expandedTicker === ticker) setExpandedTicker(null);
+  };
+
+  const handleToggleCatalogAsset = (item: CatalogItem) => {
+    setAssets((prev) => {
+      const exists = prev.some((a) => a.ticker === item.ticker);
+      if (exists) {
+        return prev.filter((a) => a.ticker !== item.ticker);
+      }
+      const p = item.defaultPrice;
+      const newAsset: AssetItem = {
+        ticker: item.ticker,
+        name: item.name,
+        category: item.category,
+        source: item.source,
+        currency: item.currency,
+        price: p,
+        change: item.defaultChange,
+        spark: [
+          +(p * 0.97).toFixed(2),
+          +(p * 0.98).toFixed(2),
+          +(p * 0.99).toFixed(2),
+          +(p * 0.985).toFixed(2),
+          p,
+        ],
+      };
+      return [newAsset, ...prev];
+    });
+  };
+
+  const handleSaveList = (
+    name: string,
+    tickers: string[],
+    existingId: string | null
+  ) => {
+    if (existingId === null) {
+      const newId = `custom_${Date.now()}`;
+      setWatchlists((prev) => [
+        ...prev,
+        { id: newId, namePt: name, nameEn: name, tickers },
+      ]);
+      setActiveListId(newId);
+    } else {
+      setWatchlists((prev) =>
+        prev.map((w) =>
+          w.id === existingId
+            ? { ...w, namePt: name, nameEn: name, tickers }
+            : w
+        )
+      );
+    }
+  };
+
+  const handleDeleteList = (id: string) => {
+    if (id === 'all') return;
+    setWatchlists((prev) => prev.filter((w) => w.id !== id));
+    if (activeListId === id) setActiveListId('all');
+  };
+
+  const handleOpenChart = (ticker: string) => {
+    setChartState((prev) => ({ ...prev, currentTicker: ticker }));
+    setRoute('chart');
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  };
+
+  if (route === 'catalog') {
+    return (
+      <CatalogView
+        assets={assets}
+        theme={theme}
+        lang={lang}
+        onSetTheme={setTheme}
+        onSetLang={setLang}
+        onResetAll={handleResetAll}
+        onBack={() => {
+          setRoute('dashboard');
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        }}
+        onToggleCatalogAsset={handleToggleCatalogAsset}
+        onAddCustomAsset={handleAddQuickAsset}
+      />
+    );
+  }
+
+  if (route === 'chart') {
+    return (
+      <ChartView
+        assets={assets}
+        chartState={chartState}
+        theme={theme}
+        lang={lang}
+        onSetTheme={setTheme}
+        onSetLang={setLang}
+        onResetAll={handleResetAll}
+        onUpdateChartState={(updater) => setChartState(updater)}
+        onBack={() => {
+          setRoute('dashboard');
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        }}
+      />
+    );
+  }
+
+  return (
+    <DashboardView
+      assets={assets}
+      watchlists={watchlists}
+      activeListId={activeListId}
+      activeCategory={activeCategory}
+      expandedTicker={expandedTicker}
+      theme={theme}
+      lang={lang}
+      syncTime={syncTime}
+      isLiveSync={isLiveSync}
+      isRefreshing={isRefreshing}
+      onSetTheme={setTheme}
+      onSetLang={setLang}
+      onResetAll={handleResetAll}
+      onSelectList={setActiveListId}
+      onSelectCategory={setActiveCategory}
+      onToggleExpand={(ticker) =>
+        setExpandedTicker((prev) => (prev === ticker ? null : ticker))
+      }
+      onRefreshQuotes={() => handleRefreshQuotes(true)}
+      onOpenChart={handleOpenChart}
+      onOpenCatalog={() => {
+        setRoute('catalog');
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }}
+      onAddQuickAsset={handleAddQuickAsset}
+      onRemoveAsset={handleRemoveAsset}
+      onSaveList={handleSaveList}
+      onDeleteList={handleDeleteList}
+    />
+  );
+}
