@@ -12,7 +12,9 @@ import type {
 import {
   buildBcbSeries,
   buildTesouroSeries,
+  extractTesouroCatalog,
   indexTesouroCsv,
+  isTesouroQuery,
   parseCoinGeckoOhlc,
   parseYahooChartPayload,
   parseYahooSearchQuotes,
@@ -21,7 +23,10 @@ import {
   resolveTesouroSpec,
   resolveYahooSymbol,
   sanitizeTicker,
+  searchTesouroCatalog,
+  TESOURO_CATALOG_SEED,
   type TesouroRow,
+  type TesouroSpec,
 } from './src/utils/marketDataShared.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -170,16 +175,56 @@ async function fetchCoinGeckoOhlcCandles(
   });
 }
 
-async function fetchTesouroRows(): Promise<TesouroRow[]> {
-  return cachedFetch('tesouro:csv', 15 * 60_000, async () => {
+async function fetchTesouroRecentRows(): Promise<TesouroRow[]> {
+  return cachedFetch('tesouro:recent', 15 * 60_000, async () => {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 20_000);
+    const timer = setTimeout(() => ctrl.abort(), 12_000);
+    try {
+      const res = await fetch(TESOURO_CSV_URL, {
+        signal: ctrl.signal,
+        headers: { 'User-Agent': USER_AGENT },
+      });
+      if (!res.ok && res.status !== 206) {
+        throw new Error(`Tesouro HTTP ${res.status}`);
+      }
+      if (!res.body) {
+        return indexTesouroCsv(await res.text());
+      }
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let bytes = 0;
+      let text = '';
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          bytes += value.byteLength;
+          text += dec.decode(value, { stream: true });
+          if (bytes >= 1_800_000) {
+            ctrl.abort();
+            break;
+          }
+        }
+      } catch {
+        // Expected abort once 1.8MB sample is buffered
+      }
+      text += dec.decode();
+      return indexTesouroCsv(text);
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+}
+
+async function fetchTesouroRows(): Promise<TesouroRow[]> {
+  return cachedFetch('tesouro:csv', 60 * 60_000, async () => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 45_000);
     try {
       const res = await fetch(TESOURO_CSV_URL, {
         signal: ctrl.signal,
         headers: {
           'User-Agent': USER_AGENT,
-          Range: 'bytes=0-262144',
         },
       });
       if (!res.ok && res.status !== 206) {
@@ -191,6 +236,28 @@ async function fetchTesouroRows(): Promise<TesouroRow[]> {
       clearTimeout(timer);
     }
   });
+}
+
+async function getTesouroSeriesBestEffort(
+  spec: TesouroSpec,
+  timeframe: Timeframe,
+  period: ChartPeriod = '6m'
+) {
+  const cachedFull = getCached<TesouroRow[]>('tesouro:csv');
+  if (cachedFull) {
+    return buildTesouroSeries(cachedFull, spec, timeframe, period);
+  }
+
+  if (period !== '5y' && period !== 'max') {
+    const recentRows = await fetchTesouroRecentRows();
+    const recentSeries = buildTesouroSeries(recentRows, spec, timeframe, period);
+    if (recentSeries && recentSeries.candles.length > 0) {
+      return recentSeries;
+    }
+  }
+
+  const fullRows = await fetchTesouroRows();
+  return buildTesouroSeries(fullRows, spec, timeframe, period);
 }
 
 async function fetchBcbCdiRows(): Promise<Array<{ data: string; valor: string }>> {
@@ -219,8 +286,7 @@ async function getLiveQuoteForAsset(
   if (tesouroSpec || category === 'Tesouro Direto') {
     if (!tesouroSpec) return null;
     try {
-      const rows = await fetchTesouroRows();
-      const series = buildTesouroSeries(rows, tesouroSpec, 'diario');
+      const series = await getTesouroSeriesBestEffort(tesouroSpec, 'diario', '6m');
       if (series) {
         return {
           price: series.price,
@@ -492,23 +558,67 @@ async function startServer() {
 
   app.get('/api/search', async (req, res) => {
     const rawQ = typeof req.query.q === 'string' ? req.query.q.trim() : '';
-    if (rawQ.length < 2 || rawQ.length > 40) {
+    if (rawQ.length < 2 || rawQ.length > 50) {
       res.json({ items: [] });
       return;
     }
 
     try {
-      const items = await cachedFetch(`search:${rawQ.toUpperCase()}`, 120_000, async () => {
-        const url = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(
-          rawQ
-        )}&quotesCount=12&newsCount=0`;
-        const json = await fetchJsonWithTimeout(url, 6000);
-        return parseYahooSearchQuotes(json);
+      const tesouroPromise = (async () => {
+        try {
+          const cachedFull = getCached<TesouroRow[]>('tesouro:csv');
+          const rows = cachedFull
+            ? cachedFull
+            : isTesouroQuery(rawQ)
+              ? await fetchTesouroRecentRows().catch(() => [])
+              : getCached<TesouroRow[]>('tesouro:recent') ?? [];
+          const dynamicCatalog =
+            rows.length > 0 ? extractTesouroCatalog(rows) : TESOURO_CATALOG_SEED;
+          const mergedTesouro = [...dynamicCatalog];
+          const seen = new Set(mergedTesouro.map((i) => i.ticker));
+          for (const seed of TESOURO_CATALOG_SEED) {
+            if (!seen.has(seed.ticker)) mergedTesouro.push(seed);
+          }
+          return searchTesouroCatalog(mergedTesouro, rawQ);
+        } catch {
+          return searchTesouroCatalog(TESOURO_CATALOG_SEED, rawQ);
+        }
+      })();
+
+      const yahooPromise = cachedFetch(`search:y:${rawQ.toUpperCase()}`, 120_000, async () => {
+        try {
+          const url = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(
+            rawQ
+          )}&quotesCount=12&newsCount=0`;
+          const json = await fetchJsonWithTimeout(url, 5500);
+          return parseYahooSearchQuotes(json);
+        } catch {
+          return [];
+        }
       });
+
+      const [tesouroItems, yahooItems] = await Promise.all([
+        tesouroPromise,
+        yahooPromise,
+      ]);
+
+      const combined = isTesouroQuery(rawQ)
+        ? [...tesouroItems, ...yahooItems]
+        : [...yahooItems, ...tesouroItems];
+
+      const deduped = [];
+      const seenTickers = new Set<string>();
+      for (const item of combined) {
+        if (seenTickers.has(item.ticker)) continue;
+        seenTickers.add(item.ticker);
+        deduped.push(item);
+        if (deduped.length >= 25) break;
+      }
+
       res.setHeader('Cache-Control', 'no-store');
-      res.json({ items });
+      res.json({ items: deduped });
     } catch {
-      res.json({ items: [] });
+      res.json({ items: searchTesouroCatalog(TESOURO_CATALOG_SEED, rawQ) });
     }
   });
 
@@ -553,8 +663,11 @@ async function startServer() {
           res.status(404).json({ error: 'Unknown Tesouro Direto bond' });
           return;
         }
-        const rows = await fetchTesouroRows();
-        const series = buildTesouroSeries(rows, tesouroSpec, timeframe, period);
+        const series = await getTesouroSeriesBestEffort(
+          tesouroSpec,
+          timeframe,
+          period
+        );
         if (!series || series.candles.length === 0) {
           res.status(404).json({ error: 'No Tesouro Direto history available' });
           return;
@@ -687,6 +800,8 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`RadarAtivos server listening on http://0.0.0.0:${PORT}`);
+    // Pre-warm full Tesouro Transparente catalog in background so search & 5y/max history are instant
+    fetchTesouroRows().catch(() => {});
   });
 }
 

@@ -4,6 +4,11 @@ import { CATALOG_ITEMS, MARKET_CATEGORIES, SOURCE_BANNERS } from '../data/assets
 import { getT } from '../i18n/translations';
 import { AssetCategory, AssetItem, CatalogItem, LangMode, ThemeMode } from '../types';
 import { searchMarketAssets } from '../utils/quotes';
+import {
+  isTesouroQuery,
+  searchTesouroCatalog,
+  TESOURO_CATALOG_SEED,
+} from '../utils/marketDataShared';
 import { MenuPanel } from './MenuPanel';
 
 interface CatalogViewProps {
@@ -71,6 +76,11 @@ export function CatalogView({
     for (const item of CATALOG_ITEMS) {
       byTicker.set(item.ticker, item);
     }
+    for (const seed of TESOURO_CATALOG_SEED) {
+      if (!byTicker.has(seed.ticker)) {
+        byTicker.set(seed.ticker, seed);
+      }
+    }
     for (const a of assets) {
       if (!byTicker.has(a.ticker)) {
         byTicker.set(a.ticker, {
@@ -85,25 +95,54 @@ export function CatalogView({
       }
     }
     for (const r of remoteResults) {
-      if (!byTicker.has(r.ticker)) {
-        byTicker.set(r.ticker, r);
-      }
+      // Prefer live remote price/name metadata when available
+      byTicker.set(r.ticker, r);
     }
     return Array.from(byTicker.values());
   }, [assets, remoteResults]);
 
   const filteredCatalog = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const remoteSet = new Set(remoteResults.map((r) => r.ticker));
-    return combinedCatalog.filter((item) => {
-      const matchCat = q ? true : item.category === selectedCat;
-      const matchQuery =
-        !q ||
-        item.ticker.toLowerCase().includes(q) ||
-        item.name.toLowerCase().includes(q) ||
-        remoteSet.has(item.ticker);
-      return matchCat && matchQuery;
-    });
+    const q = query.trim();
+    if (!q) {
+      return combinedCatalog.filter((item) => item.category === selectedCat);
+    }
+
+    const qLower = q.toLowerCase();
+    const seen = new Set<string>();
+    const results: CatalogItem[] = [];
+
+    // 1. Prioritize live remote search results (Yahoo + Tesouro Transparente)
+    for (const r of remoteResults) {
+      if (!seen.has(r.ticker)) {
+        seen.add(r.ticker);
+        results.push(r);
+      }
+    }
+
+    // 2. Instant local Tesouro smart token matches (handles e.g. "IPCA+ 2023", "RENDA+ 2060")
+    if (selectedCat === 'Tesouro Direto' || isTesouroQuery(q)) {
+      const localTesouro = searchTesouroCatalog(combinedCatalog, q);
+      for (const item of localTesouro) {
+        if (!seen.has(item.ticker)) {
+          seen.add(item.ticker);
+          results.push(item);
+        }
+      }
+    }
+
+    // 3. Direct substring matches across all local items
+    for (const item of combinedCatalog) {
+      if (seen.has(item.ticker)) continue;
+      if (
+        item.ticker.toLowerCase().includes(qLower) ||
+        item.name.toLowerCase().includes(qLower)
+      ) {
+        seen.add(item.ticker);
+        results.push(item);
+      }
+    }
+
+    return results;
   }, [combinedCatalog, remoteResults, query, selectedCat]);
 
   const cleanQueryTicker = query.trim().toUpperCase();

@@ -47,21 +47,29 @@ export interface TesouroSpec {
 }
 
 const TESOURO_KNOWN_MAP: Record<string, TesouroSpec> = {
-  SELIC29: { tipo: 'Tesouro Selic', vencimento: '01/03/2029' },
+  SELIC26: { tipo: 'Tesouro Selic', vencimento: '01/03/2026' },
   SELIC27: { tipo: 'Tesouro Selic', vencimento: '01/03/2027' },
+  SELIC28: { tipo: 'Tesouro Selic', vencimento: '01/03/2028' },
+  SELIC29: { tipo: 'Tesouro Selic', vencimento: '01/03/2029' },
   SELIC31: { tipo: 'Tesouro Selic', vencimento: '01/03/2031' },
-  IPCA35: { tipo: 'Tesouro IPCA+', vencimento: '15/05/2035' },
+  IPCA26: { tipo: 'Tesouro IPCA+', vencimento: '15/08/2026' },
   IPCA29: { tipo: 'Tesouro IPCA+', vencimento: '15/05/2029' },
+  IPCA32: { tipo: 'Tesouro IPCA+', vencimento: '15/08/2032' },
+  IPCA35: { tipo: 'Tesouro IPCA+', vencimento: '15/05/2035' },
+  IPCA40: { tipo: 'Tesouro IPCA+', vencimento: '15/08/2040' },
   IPCA45: { tipo: 'Tesouro IPCA+', vencimento: '15/05/2045' },
+  IPCA50: { tipo: 'Tesouro IPCA+', vencimento: '15/08/2050' },
+  PREF26: { tipo: 'Tesouro Prefixado', vencimento: '01/01/2026' },
   PREF27: { tipo: 'Tesouro Prefixado', vencimento: '01/01/2027' },
   PREF28: { tipo: 'Tesouro Prefixado', vencimento: '01/01/2028' },
+  PREF29: { tipo: 'Tesouro Prefixado', vencimento: '01/01/2029' },
   PREF31: { tipo: 'Tesouro Prefixado', vencimento: '01/01/2031' },
   PREF32: { tipo: 'Tesouro Prefixado', vencimento: '01/01/2032' },
 };
 
 export function sanitizeTicker(raw: string): string | null {
-  const cleaned = raw.trim().toUpperCase();
-  if (!/^[A-Z0-9.=^-]{1,20}$/.test(cleaned)) {
+  const cleaned = raw.trim().replace(/\s+/g, ' ').toUpperCase();
+  if (!/^[A-Z0-9.=^+\- ]{1,32}$/.test(cleaned)) {
     return null;
   }
   return cleaned;
@@ -73,17 +81,64 @@ export function resolveCoinGeckoId(ticker: string): string | null {
 }
 
 export function resolveTesouroSpec(ticker: string): TesouroSpec | null {
-  const upper = ticker.trim().toUpperCase();
+  const upper = ticker.trim().replace(/\s+/g, ' ').toUpperCase();
   if (TESOURO_KNOWN_MAP[upper]) return TESOURO_KNOWN_MAP[upper];
 
-  const match = upper.match(/^(SELIC|IPCA|PREF)(\d{2})$/);
-  if (!match) return null;
+  // Compact canonical codes: SELIC29, IPCA35, IPCAJ45, PREF27, PREFJ31, RENDA64, EDUCA35, IGPM31
+  const compactMatch = upper.match(
+    /^(SELIC|IPCAJ|IPCA|PREFJ|PREF|RENDA|EDUCA|IGPM)(\d{2}|\d{4})$/
+  );
+  if (compactMatch) {
+    const prefix = compactMatch[1];
+    const yrRaw = compactMatch[2];
+    const year = yrRaw.length === 4 ? yrRaw : `20${yrRaw}`;
+    if (prefix === 'SELIC') return { tipo: 'Tesouro Selic', yearMatch: year };
+    if (prefix === 'IPCA') return { tipo: 'Tesouro IPCA+', yearMatch: year };
+    if (prefix === 'IPCAJ') {
+      return { tipo: 'Tesouro IPCA+ com Juros Semestrais', yearMatch: year };
+    }
+    if (prefix === 'PREF') return { tipo: 'Tesouro Prefixado', yearMatch: year };
+    if (prefix === 'PREFJ') {
+      return { tipo: 'Tesouro Prefixado com Juros Semestrais', yearMatch: year };
+    }
+    if (prefix === 'RENDA') {
+      return { tipo: 'Tesouro Renda+ Aposentadoria Extra', yearMatch: year };
+    }
+    if (prefix === 'EDUCA') return { tipo: 'Tesouro Educa+', yearMatch: year };
+    if (prefix === 'IGPM') {
+      return { tipo: 'Tesouro IGPM+ com Juros Semestrais', yearMatch: year };
+    }
+  }
 
-  const prefix = match[1];
-  const year = `20${match[2]}`;
-  if (prefix === 'SELIC') return { tipo: 'Tesouro Selic', yearMatch: year };
-  if (prefix === 'IPCA') return { tipo: 'Tesouro IPCA+', yearMatch: year };
-  if (prefix === 'PREF') return { tipo: 'Tesouro Prefixado', yearMatch: year };
+  // Human-readable inputs: "IPCA+ 2032", "TESOURO IPCA+ 2035", "IPCA+ JUROS 2045", "RENDA+ 2060"
+  const yearMatch = upper.match(/\b(20\d{2})\b/);
+  if (yearMatch) {
+    const year = yearMatch[1];
+    const hasJuros = upper.includes('JUROS') || upper.includes('SEMEST');
+    if (upper.includes('SELIC')) return { tipo: 'Tesouro Selic', yearMatch: year };
+    if (upper.includes('IPCA')) {
+      return {
+        tipo: hasJuros ? 'Tesouro IPCA+ com Juros Semestrais' : 'Tesouro IPCA+',
+        yearMatch: year,
+      };
+    }
+    if (upper.includes('PREFIX') || upper.includes('PREF')) {
+      return {
+        tipo: hasJuros
+          ? 'Tesouro Prefixado com Juros Semestrais'
+          : 'Tesouro Prefixado',
+        yearMatch: year,
+      };
+    }
+    if (upper.includes('RENDA')) {
+      return { tipo: 'Tesouro Renda+ Aposentadoria Extra', yearMatch: year };
+    }
+    if (upper.includes('EDUCA')) return { tipo: 'Tesouro Educa+', yearMatch: year };
+    if (upper.includes('IGPM')) {
+      return { tipo: 'Tesouro IGPM+ com Juros Semestrais', yearMatch: year };
+    }
+  }
+
   return null;
 }
 
@@ -604,3 +659,246 @@ export function buildBcbSeries(
     spark: parsed.slice(-14).map((r) => roundPrice(r.val)),
   };
 }
+
+export function formatTesouroTicker(tipo: string, vencimento: string): string {
+  const yearMatch = vencimento.match(/(\d{4})$/);
+  const yy = yearMatch ? yearMatch[1].slice(-2) : '00';
+  if (tipo === 'Tesouro Selic') return `SELIC${yy}`;
+  if (tipo === 'Tesouro Prefixado') return `PREF${yy}`;
+  if (tipo === 'Tesouro Prefixado com Juros Semestrais') return `PREFJ${yy}`;
+  if (tipo === 'Tesouro IPCA+') return `IPCA${yy}`;
+  if (tipo === 'Tesouro IPCA+ com Juros Semestrais') return `IPCAJ${yy}`;
+  if (tipo === 'Tesouro Renda+ Aposentadoria Extra') return `RENDA${yy}`;
+  if (tipo === 'Tesouro Educa+') return `EDUCA${yy}`;
+  if (tipo === 'Tesouro IGPM+ com Juros Semestrais') return `IGPM${yy}`;
+  return `TD${yy}`;
+}
+
+export function formatTesouroDisplayName(tipo: string, vencimento: string): string {
+  const yearMatch = vencimento.match(/(\d{4})$/);
+  const year = yearMatch ? yearMatch[1] : vencimento;
+  const shortTipo = tipo.replace(' Aposentadoria Extra', '');
+  return `${shortTipo} ${year} (${vencimento})`;
+}
+
+const TESOURO_SEED_PAIRS: Array<[string, string, number]> = [
+  ['Tesouro Selic', '01/03/2027', 20497.79],
+  ['Tesouro Selic', '01/03/2028', 20487.38],
+  ['Tesouro Selic', '01/03/2029', 20472.51],
+  ['Tesouro Selic', '01/03/2031', 20398.55],
+  ['Tesouro IPCA+', '15/05/2029', 4050.11],
+  ['Tesouro IPCA+', '15/08/2032', 3158.99],
+  ['Tesouro IPCA+', '15/05/2035', 2594.04],
+  ['Tesouro IPCA+', '15/08/2040', 1842.42],
+  ['Tesouro IPCA+', '15/05/2045', 1332.29],
+  ['Tesouro IPCA+', '15/08/2050', 919.04],
+  ['Tesouro IPCA+ com Juros Semestrais', '15/08/2030', 4678.65],
+  ['Tesouro IPCA+ com Juros Semestrais', '15/08/2032', 4551.71],
+  ['Tesouro IPCA+ com Juros Semestrais', '15/05/2035', 4374.42],
+  ['Tesouro IPCA+ com Juros Semestrais', '15/05/2037', 4337.69],
+  ['Tesouro IPCA+ com Juros Semestrais', '15/08/2040', 4363.76],
+  ['Tesouro IPCA+ com Juros Semestrais', '15/05/2045', 4216.77],
+  ['Tesouro IPCA+ com Juros Semestrais', '15/08/2050', 4212.37],
+  ['Tesouro IPCA+ com Juros Semestrais', '15/05/2055', 4107.99],
+  ['Tesouro IPCA+ com Juros Semestrais', '15/08/2060', 4132.96],
+  ['Tesouro Prefixado', '01/01/2027', 993.41],
+  ['Tesouro Prefixado', '01/01/2028', 873.42],
+  ['Tesouro Prefixado', '01/01/2029', 766.95],
+  ['Tesouro Prefixado', '01/01/2031', 584.13],
+  ['Tesouro Prefixado', '01/01/2032', 508.09],
+  ['Tesouro Prefixado com Juros Semestrais', '01/01/2027', 1041.86],
+  ['Tesouro Prefixado com Juros Semestrais', '01/01/2029', 982.71],
+  ['Tesouro Prefixado com Juros Semestrais', '01/01/2031', 924.08],
+  ['Tesouro Prefixado com Juros Semestrais', '01/01/2033', 876.92],
+  ['Tesouro Prefixado com Juros Semestrais', '01/01/2035', 843.02],
+  ['Tesouro Prefixado com Juros Semestrais', '01/01/2037', 819.98],
+  ['Tesouro IGPM+ com Juros Semestrais', '01/01/2031', 8217.6],
+  ['Tesouro Renda+ Aposentadoria Extra', '15/12/2049', 2065.58],
+  ['Tesouro Renda+ Aposentadoria Extra', '15/12/2054', 1464.87],
+  ['Tesouro Renda+ Aposentadoria Extra', '15/12/2059', 1041.55],
+  ['Tesouro Renda+ Aposentadoria Extra', '15/12/2064', 735.32],
+  ['Tesouro Renda+ Aposentadoria Extra', '15/12/2069', 517.57],
+  ['Tesouro Renda+ Aposentadoria Extra', '15/12/2074', 363.96],
+  ['Tesouro Renda+ Aposentadoria Extra', '15/12/2079', 254.72],
+  ['Tesouro Renda+ Aposentadoria Extra', '15/12/2084', 179.47],
+  ['Tesouro Educa+', '15/12/2030', 3421.57],
+  ['Tesouro Educa+', '15/12/2031', 4030.27],
+  ['Tesouro Educa+', '15/12/2032', 3735.59],
+  ['Tesouro Educa+', '15/12/2033', 3464.44],
+  ['Tesouro Educa+', '15/12/2034', 3215.05],
+  ['Tesouro Educa+', '15/12/2035', 2985.08],
+  ['Tesouro Educa+', '15/12/2036', 2778.31],
+  ['Tesouro Educa+', '15/12/2037', 2593.04],
+  ['Tesouro Educa+', '15/12/2038', 2422.79],
+  ['Tesouro Educa+', '15/12/2039', 2267.95],
+  ['Tesouro Educa+', '15/12/2040', 2124.88],
+  ['Tesouro Educa+', '15/12/2041', 1990.7],
+  ['Tesouro Educa+', '15/12/2042', 1864.44],
+  ['Tesouro Educa+', '15/12/2043', 1742.67],
+  ['Tesouro Educa+', '15/12/2044', 1629.58],
+  ['Tesouro Educa+', '15/12/2045', 1519.89],
+  ['Tesouro Educa+', '15/12/2046', 1419.96],
+  ['Tesouro Educa+', '15/12/2047', 1324.7],
+  ['Tesouro Educa+', '15/12/2048', 1235.83],
+];
+
+export const TESOURO_CATALOG_SEED: CatalogItem[] = TESOURO_SEED_PAIRS.map(
+  ([tipo, vencimento, defaultPrice]) => ({
+    ticker: formatTesouroTicker(tipo, vencimento),
+    name: formatTesouroDisplayName(tipo, vencimento),
+    category: 'Tesouro Direto',
+    source: 'Tesouro Transparente',
+    defaultPrice,
+    defaultChange: 0.05,
+    currency: 'R$',
+  })
+);
+
+export function extractTesouroCatalog(allRows: TesouroRow[]): CatalogItem[] {
+  if (allRows.length === 0) return TESOURO_CATALOG_SEED;
+
+  let maxTs = 0;
+  const byBond = new Map<
+    string,
+    { latest: TesouroRow; prev: TesouroRow | null }
+  >();
+
+  for (const row of allRows) {
+    if (row.ts > maxTs) maxTs = row.ts;
+    const key = `${row.tipo}|${row.vencimento}`;
+    const existing = byBond.get(key);
+    if (!existing) {
+      byBond.set(key, { latest: row, prev: null });
+    } else if (row.ts > existing.latest.ts) {
+      existing.prev = existing.latest;
+      existing.latest = row;
+    } else if (
+      row.ts < existing.latest.ts &&
+      (!existing.prev || row.ts > existing.prev.ts)
+    ) {
+      existing.prev = row;
+    }
+  }
+
+  const activeThreshold = maxTs - 60 * 24 * 60 * 60 * 1000;
+  const entries = Array.from(byBond.values()).sort((a, b) => {
+    const aActive = a.latest.ts >= activeThreshold ? 1 : 0;
+    const bActive = b.latest.ts >= activeThreshold ? 1 : 0;
+    if (aActive !== bActive) return bActive - aActive;
+    return parseBrDate(a.latest.vencimento) - parseBrDate(b.latest.vencimento);
+  });
+
+  const seenTickers = new Set<string>();
+  const items: CatalogItem[] = [];
+
+  for (const { latest, prev } of entries) {
+    const ticker = formatTesouroTicker(latest.tipo, latest.vencimento);
+    if (seenTickers.has(ticker)) continue;
+    seenTickers.add(ticker);
+
+    const isMatured = latest.ts < activeThreshold;
+    const chg =
+      prev && prev.puBase > 0
+        ? +(((latest.puBase - prev.puBase) / prev.puBase) * 100).toFixed(2)
+        : 0;
+    const baseName = formatTesouroDisplayName(latest.tipo, latest.vencimento);
+
+    items.push({
+      ticker,
+      name: isMatured ? `${baseName} · vencido` : baseName,
+      category: 'Tesouro Direto',
+      source: 'Tesouro Transparente',
+      defaultPrice: roundPrice(latest.puBase),
+      defaultChange: chg,
+      currency: 'R$',
+    });
+  }
+
+  return items;
+}
+
+function normalizeSearchStr(val: string): string {
+  return val
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+function sameDigits(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  return a.split('').sort().join('') === b.split('').sort().join('');
+}
+
+export function isTesouroQuery(query: string): boolean {
+  const n = normalizeSearchStr(query);
+  return /\b(tesouro|ipca|selic|pref|prefixado|renda|educa|igpm|ntnb|ltn|lft)\b/.test(
+    n
+  ) || /^(ipca|selic|pref|renda|educa|igpm)/.test(n);
+}
+
+export function searchTesouroCatalog(
+  catalog: CatalogItem[],
+  query: string
+): CatalogItem[] {
+  const normQ = normalizeSearchStr(query.trim());
+  if (!normQ) return catalog.filter((c) => c.category === 'Tesouro Direto');
+
+  const rawTokens = normQ
+    .replace(/[+/._-]+/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  if (rawTokens.length === 0) return [];
+
+  const tesouroItems = catalog.filter((c) => c.category === 'Tesouro Direto');
+  const fullMatches: Array<{ item: CatalogItem; score: number }> = [];
+  const partialMatches: Array<{ item: CatalogItem; score: number }> = [];
+
+  for (const item of tesouroItems) {
+    const hay = normalizeSearchStr(`${item.ticker} ${item.name}`);
+    const hayClean = hay.replace(/[+/._()-]+/g, ' ');
+    const isMatured = hay.includes('vencido');
+    const yearMatch = item.name.match(/\b(20\d{2})\b/);
+    const itemYear = yearMatch ? yearMatch[1] : '';
+
+    let matchedCount = 0;
+    let score = isMatured ? 0 : 30;
+
+    for (const tok of rawTokens) {
+      if (hay.includes(tok) || hayClean.includes(tok)) {
+        matchedCount++;
+        score += tok.length >= 4 ? 120 : 80;
+        if (item.ticker.toLowerCase().includes(tok)) score += 35;
+      } else if (/^\d{4}$/.test(tok) && itemYear) {
+        if (sameDigits(tok, itemYear)) {
+          score += 55; // Catch transposed digits like 2023 <-> 2032
+        } else {
+          const diff = Math.abs(Number(tok) - Number(itemYear));
+          if (diff <= 6) score += Math.max(5, 30 - diff * 4);
+        }
+      }
+    }
+
+    if (!normQ.includes('juros') && !hay.includes('juros')) {
+      score += 15;
+    }
+
+    if (matchedCount === rawTokens.length) {
+      fullMatches.push({ item, score });
+    } else if (matchedCount > 0) {
+      partialMatches.push({ item, score });
+    }
+  }
+
+  if (fullMatches.length > 0) {
+    return fullMatches
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 25)
+      .map((x) => x.item);
+  }
+
+  return partialMatches
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 20)
+    .map((x) => x.item);
+}
+

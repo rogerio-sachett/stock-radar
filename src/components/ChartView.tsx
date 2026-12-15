@@ -264,6 +264,31 @@ export function ChartView({
     };
   }, []);
 
+  // Sync external fullscreen exit (Android back gesture / ESC) back to portrait
+  useEffect(() => {
+    if (!isMaximized) return;
+
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) {
+        setIsMaximized(false);
+        setOrientationMode('portrait');
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsMaximized(false);
+        setOrientationMode('portrait');
+      }
+    };
+
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isMaximized]);
+
   // Keyboard Delete/Backspace removes the selected trend line or ruler
   useEffect(() => {
     if (!selectedDrawing) return;
@@ -292,10 +317,10 @@ export function ChartView({
         }
         await setOrientationMode('landscape');
       } else {
-        await setOrientationMode('portrait');
         if (document.fullscreenElement && document.exitFullscreen) {
           await document.exitFullscreen();
         }
+        await setOrientationMode('portrait');
       }
     } catch {
       // Safe fallback in sandboxed iframe
@@ -1255,14 +1280,21 @@ export function ChartView({
           <article
             className={
               isMaximized
-                ? 'fixed inset-0 z-50 bg-[var(--ra-surface-lowest)] p-4 flex flex-col gap-3'
+                ? 'fixed inset-0 z-[100] bg-[var(--ra-surface-lowest)] pt-[max(1rem,env(safe-area-inset-top))] pr-[max(1.25rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] flex flex-col gap-2.5'
                 : 'rounded-2xl bg-[var(--ra-surface-lowest)] p-4 border border-[var(--ra-outline-variant)] flex flex-col gap-2.5'
             }
           >
-            <div className="flex items-center justify-between gap-2 text-xs text-[var(--ra-on-surface-variant)]">
-              <span className="text-[var(--ra-secondary)] font-medium truncate">
-                {toolHintText}
-              </span>
+            <div className="relative z-30 shrink-0 flex items-center justify-between gap-2 text-xs text-[var(--ra-on-surface-variant)]">
+              <div className="flex items-center gap-2 min-w-0">
+                {isMaximized && (
+                  <span className="font-mono text-xs font-semibold text-[var(--ra-on-surface)] shrink-0">
+                    {currentAsset.ticker}
+                  </span>
+                )}
+                <span className="text-[var(--ra-secondary)] font-medium truncate">
+                  {toolHintText}
+                </span>
+              </div>
 
               <div className="shrink-0 flex items-center gap-1.5">
                 {activeRulerForHeader && (
@@ -1278,7 +1310,7 @@ export function ChartView({
                       .replace('.', ',')}% · ${headerRulerPeriods}p`}
                   </span>
                 )}
-                <span className="font-mono text-[11px] font-medium rounded-md bg-[var(--ra-surface-container)] px-2 py-0.5 text-[var(--ra-on-surface-variant)]">
+                <span className="hidden sm:inline-block font-mono text-[11px] font-medium rounded-md bg-[var(--ra-surface-container)] px-2 py-0.5 text-[var(--ra-on-surface-variant)]">
                   LOG
                 </span>
 
@@ -1295,7 +1327,7 @@ export function ChartView({
                           Math.max(4, Math.round(series.length * 0.2))
                       )
                     }
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-md text-[var(--ra-on-surface-variant)] hover:text-[var(--ra-on-surface)]"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--ra-on-surface-variant)] hover:text-[var(--ra-on-surface)]"
                   >
                     <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
@@ -1311,7 +1343,7 @@ export function ChartView({
                           Math.max(4, Math.round(series.length * 0.2))
                       )
                     }
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-md text-[var(--ra-on-surface-variant)] hover:text-[var(--ra-on-surface)]"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--ra-on-surface-variant)] hover:text-[var(--ra-on-surface)]"
                   >
                     <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
@@ -1320,12 +1352,20 @@ export function ChartView({
                 <button
                   type="button"
                   aria-pressed={isMaximized}
-                  aria-label={t.maximizeChart}
+                  aria-label={isMaximized ? t.exitMaximize : t.maximizeChart}
+                  onPointerDown={(e) => e.stopPropagation()}
                   onClick={handleToggleMaximize}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--ra-surface-container)] text-[var(--ra-on-surface-variant)] hover:text-[var(--ra-on-surface)]"
+                  className={
+                    isMaximized
+                      ? 'inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[var(--ra-primary)] px-3.5 py-2 text-xs font-medium text-[var(--ra-on-primary)] shadow-sm touch-manipulation active:scale-95 transition'
+                      : 'inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--ra-surface-container)] text-[var(--ra-on-surface-variant)] hover:text-[var(--ra-on-surface)] touch-manipulation'
+                  }
                 >
                   {isMaximized ? (
-                    <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <>
+                      <Minimize2 className="w-4 h-4" aria-hidden="true" />
+                      <span>{t.exitMaximize}</span>
+                    </>
                   ) : (
                     <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
                   )}
@@ -1336,7 +1376,7 @@ export function ChartView({
             {/* Interactive SVG Container */}
             <div
               ref={chartContainerRef}
-              className={`w-full relative select-none touch-none cursor-crosshair ${
+              className={`w-full relative overflow-hidden select-none touch-none cursor-crosshair ${
                 isMaximized ? 'flex-1 min-h-0' : 'h-64 sm:h-72 lg:h-80'
               }`}
               onTouchStart={(e) => {

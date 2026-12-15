@@ -10,7 +10,9 @@ import type {
 import {
   buildBcbSeries,
   buildTesouroSeries,
+  extractTesouroCatalog,
   indexTesouroCsv,
+  isTesouroQuery,
   parseCoinGeckoOhlc,
   parseYahooChartPayload,
   parseYahooSearchQuotes,
@@ -18,6 +20,8 @@ import {
   resolveCoinGeckoId,
   resolveTesouroSpec,
   resolveYahooSymbol,
+  searchTesouroCatalog,
+  TESOURO_CATALOG_SEED,
   type TesouroRow,
 } from './marketDataShared';
 
@@ -134,15 +138,19 @@ async function nativeGetJson(url: string, headers: Record<string, string> = {}):
   return typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
 }
 
-async function nativeGetText(url: string, headers: Record<string, string> = {}): Promise<string> {
+async function nativeGetText(
+  url: string,
+  headers: Record<string, string> = {},
+  timeoutMs = 15000
+): Promise<string> {
   const res = await CapacitorHttp.get({
     url,
     headers: {
       'User-Agent': 'Mozilla/5.0 (Linux; Android 13) RadarAtivos/1.0',
       ...headers,
     },
-    connectTimeout: 10000,
-    readTimeout: 10000,
+    connectTimeout: 15000,
+    readTimeout: timeoutMs,
   });
   if (res.status < 200 || (res.status >= 300 && res.status !== 206)) {
     throw new Error(`HTTP ${res.status}`);
@@ -160,9 +168,9 @@ async function getNativeTesouroRows(): Promise<TesouroRow[]> {
   if (nativeTesouroCache && Date.now() < nativeTesouroCache.expiresAt) {
     return nativeTesouroCache.rows;
   }
-  const csv = await nativeGetText(TESOURO_CSV_URL, { Range: 'bytes=0-262144' });
+  const csv = await nativeGetText(TESOURO_CSV_URL, {}, 45_000);
   const rows = indexTesouroCsv(csv);
-  nativeTesouroCache = { rows, expiresAt: Date.now() + 15 * 60_000 };
+  nativeTesouroCache = { rows, expiresAt: Date.now() + 60 * 60_000 };
   return rows;
 }
 
@@ -774,21 +782,46 @@ export async function searchMarketAssets(query: string): Promise<CatalogItem[]> 
 
   try {
     if (Capacitor.isNativePlatform()) {
-      const url = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(
-        q
-      )}&quotesCount=12&newsCount=0`;
-      const json = await nativeGetJson(url);
-      return parseYahooSearchQuotes(json);
+      const tesouroCatalog =
+        nativeTesouroCache && nativeTesouroCache.rows.length > 0
+          ? extractTesouroCatalog(nativeTesouroCache.rows)
+          : TESOURO_CATALOG_SEED;
+      const tesouroMatches = searchTesouroCatalog(tesouroCatalog, q);
+
+      let yahooMatches: CatalogItem[] = [];
+      try {
+        const url = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(
+          q
+        )}&quotesCount=12&newsCount=0`;
+        const json = await nativeGetJson(url);
+        yahooMatches = parseYahooSearchQuotes(json);
+      } catch {
+        yahooMatches = [];
+      }
+
+      const combined = isTesouroQuery(q)
+        ? [...tesouroMatches, ...yahooMatches]
+        : [...yahooMatches, ...tesouroMatches];
+      const seen = new Set<string>();
+      const out: CatalogItem[] = [];
+      for (const item of combined) {
+        if (seen.has(item.ticker)) continue;
+        seen.add(item.ticker);
+        out.push(item);
+        if (out.length >= 25) break;
+      }
+      return out;
     }
 
     const res = await fetchWithTimeout(
       `/api/search?q=${encodeURIComponent(q)}`,
-      6000
+      8000
     );
-    if (!res.ok) return [];
+    if (!res.ok) return searchTesouroCatalog(TESOURO_CATALOG_SEED, q);
     const data = (await res.json()) as { items?: CatalogItem[] };
-    return Array.isArray(data.items) ? data.items : [];
+    const items = Array.isArray(data.items) ? data.items : [];
+    return items.length > 0 ? items : searchTesouroCatalog(TESOURO_CATALOG_SEED, q);
   } catch {
-    return [];
+    return searchTesouroCatalog(TESOURO_CATALOG_SEED, q);
   }
 }
