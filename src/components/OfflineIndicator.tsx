@@ -14,7 +14,7 @@ export function OfflineIndicator({ lang }: OfflineIndicatorProps) {
   return (
     <div
       role="status"
-      className="fixed bottom-20 left-4 z-50 inline-flex items-center gap-2 rounded-xl border border-[var(--ra-outline-variant)] bg-[var(--ra-surface-lowest)] px-3.5 py-2 text-xs font-medium text-[var(--ra-on-surface)] shadow-lg"
+      className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-4 z-50 inline-flex items-center gap-2 rounded-xl border border-[var(--ra-outline-variant)] bg-[var(--ra-surface-lowest)] px-3.5 py-2 text-xs font-medium text-[var(--ra-on-surface)] shadow-lg"
     >
       <WifiOff className="w-3.5 h-3.5 text-[var(--ra-loss)] shrink-0" aria-hidden="true" />
       <span>

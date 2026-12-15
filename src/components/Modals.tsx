@@ -68,7 +68,7 @@ export function AddAssetModal({
     >
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-[460px] rounded-t-3xl md:rounded-2xl bg-[var(--ra-surface-lowest)] p-5 pb-7 md:pb-5 border-t md:border border-[var(--ra-outline-variant)] shadow-xl flex flex-col gap-3.5"
+        className="w-full max-w-[460px] rounded-t-3xl md:rounded-2xl bg-[var(--ra-surface-lowest)] p-5 pb-[max(1.75rem,calc(1rem+env(safe-area-inset-bottom)))] md:pb-5 border-t md:border border-[var(--ra-outline-variant)] shadow-xl flex flex-col gap-3.5"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -192,8 +192,13 @@ export function ListModal({
   );
 
   const visibleAssets = useMemo(() => {
-    if (selectedMarket === 'Todos') return assets;
-    return assets.filter((a) => a.category === selectedMarket);
+    const filtered =
+      selectedMarket === 'Todos'
+        ? assets
+        : assets.filter((a) => a.category === selectedMarket);
+    return [...filtered].sort((a, b) =>
+      a.ticker.localeCompare(b.ticker, undefined, { sensitivity: 'base' })
+    );
   }, [assets, selectedMarket]);
 
   if (!open) return null;
@@ -221,7 +226,7 @@ export function ListModal({
     >
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-[460px] max-h-[88vh] overflow-y-auto rounded-t-3xl md:rounded-2xl bg-[var(--ra-surface-lowest)] p-5 pb-7 md:pb-5 border-t md:border border-[var(--ra-outline-variant)] shadow-xl flex flex-col gap-3.5"
+        className="w-full max-w-[460px] max-h-[88vh] overflow-y-auto rounded-t-3xl md:rounded-2xl bg-[var(--ra-surface-lowest)] p-5 pb-[max(1.75rem,calc(1rem+env(safe-area-inset-bottom)))] md:pb-5 border-t md:border border-[var(--ra-outline-variant)] shadow-xl flex flex-col gap-3.5"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -398,7 +403,7 @@ export function ConnectionStatusModal({
       aria-modal="true"
       aria-labelledby="conn-modal-title"
     >
-      <div className="w-full max-w-[460px] max-h-[88vh] overflow-y-auto rounded-t-3xl md:rounded-2xl bg-[var(--ra-surface-lowest)] p-5 pb-7 md:pb-5 border-t md:border border-[var(--ra-outline-variant)] shadow-xl flex flex-col gap-3.5">
+      <div className="w-full max-w-[460px] max-h-[88vh] overflow-y-auto rounded-t-3xl md:rounded-2xl bg-[var(--ra-surface-lowest)] p-5 pb-[max(1.75rem,calc(1rem+env(safe-area-inset-bottom)))] md:pb-5 border-t md:border border-[var(--ra-outline-variant)] shadow-xl flex flex-col gap-3.5">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2

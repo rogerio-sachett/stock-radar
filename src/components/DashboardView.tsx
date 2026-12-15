@@ -97,8 +97,13 @@ export function DashboardView({
   );
 
   const assetsInList = useMemo(() => {
-    if (!activeWatchlist || !activeWatchlist.tickers) return assets;
-    return assets.filter((a) => activeWatchlist.tickers!.includes(a.ticker));
+    const list =
+      !activeWatchlist || !activeWatchlist.tickers
+        ? assets
+        : assets.filter((a) => activeWatchlist.tickers!.includes(a.ticker));
+    return [...list].sort((a, b) =>
+      a.ticker.localeCompare(b.ticker, undefined, { sensitivity: 'base' })
+    );
   }, [assets, activeWatchlist]);
 
   const filteredAssets = assetsInList;
@@ -158,10 +163,10 @@ export function DashboardView({
   }, [previewAsset, livePreviewCandles]);
 
   return (
-    <div className="min-h-screen bg-[var(--ra-surface)] text-[var(--ra-on-surface)] pb-24">
+    <div className="min-h-screen bg-[var(--ra-surface)] text-[var(--ra-on-surface)] pb-[calc(6.5rem+env(safe-area-inset-bottom))]">
       <div className="max-w-6xl mx-auto">
         {/* Sticky Top Header */}
-        <header className="sticky top-0 z-20 bg-[var(--ra-surface)]/95 backdrop-blur-sm border-b border-[var(--ra-outline-variant)] px-4 lg:px-6 pt-3 pb-3">
+        <header className="sticky top-0 z-20 bg-[var(--ra-surface)]/95 backdrop-blur-sm border-b border-[var(--ra-outline-variant)] px-4 lg:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="h-9 w-9 rounded-xl bg-[var(--ra-primary)] flex items-center justify-center text-[var(--ra-on-primary)] shrink-0">
@@ -468,7 +473,7 @@ export function DashboardView({
       </div>
 
       {/* Floating Action Button (+ Novo ativo) */}
-      <div className="fixed bottom-5 right-5 z-30">
+      <div className="fixed right-5 bottom-[max(1.25rem,calc(1.25rem+env(safe-area-inset-bottom)))] z-30">
         <button
           type="button"
           onClick={() => setAddModalOpen(true)}

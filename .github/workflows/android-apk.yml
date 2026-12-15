@@ -39,14 +39,48 @@ jobs:
             yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           fi
 
-      - name: Build Debug APK
+      - name: Cache release signing keystore
+        uses: actions/cache@v4
+        with:
+          path: android/release-keystore.jks
+          key: radarativos-release-keystore-v1
+
+      - name: Prepare Release Keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          PASS="${KEYSTORE_PASS:-RadarAtivosReleaseKey2026}"
+          ALIAS="${KEY_ALIAS:-radarativos}"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > android/release-keystore.jks
+          elif [ ! -f android/release-keystore.jks ]; then
+            keytool -genkeypair -v \
+              -keystore android/release-keystore.jks \
+              -storetype PKCS12 \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -alias "$ALIAS" \
+              -storepass "$PASS" \
+              -keypass "$PASS" \
+              -dname "CN=RadarAtivos, OU=Mobile, O=RadarAtivos, L=Sao Paulo, ST=SP, C=BR"
+          fi
+          echo "ANDROID_KEYSTORE_PATH=${{ github.workspace }}/android/release-keystore.jks" >> "$GITHUB_ENV"
+          echo "ANDROID_KEYSTORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_ALIAS=$ALIAS" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_PASSWORD=$PASS" >> "$GITHUB_ENV"
+
+      - name: Build Signed Release APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/RadarAtivos.apk
 
       - name: Upload RadarAtivos APK
         uses: actions/upload-artifact@v4
         with:
-          name: RadarAtivos-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: RadarAtivos-apk
+          path: android/app/build/outputs/apk/release/RadarAtivos.apk

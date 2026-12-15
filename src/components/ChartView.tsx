@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   BarChart3,
   CandlestickChart,
+  ChevronsRight,
   Layers,
   Maximize2,
   Menu,
@@ -78,11 +79,10 @@ interface LiveEditPoint {
   point: DrawingPoint;
 }
 
-const PERIOD_DEFAULT_COUNT: Record<ChartPeriod, number> = {
-  '6m': 140,
-  '1y': 270,
-  '5y': 1400,
-  max: 5000,
+const PERIOD_WINDOW_COUNTS: Record<Timeframe, Record<ChartPeriod, number>> = {
+  diario: { '6m': 130, '1y': 252, '5y': 1260, max: 5000 },
+  semanal: { '6m': 26, '1y': 52, '5y': 260, max: 2000 },
+  mensal: { '6m': 6, '1y': 12, '5y': 60, max: 1000 },
 };
 
 export function ChartView({
@@ -114,6 +114,7 @@ export function ChartView({
     h: 256,
   });
   const [rawCandles, setRawCandles] = useState<CandlePoint[]>([]);
+  const [panOffset, setPanOffset] = useState(0);
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
   const [isRealHistory, setIsRealHistory] = useState(false);
   const [historySource, setHistorySource] = useState<string>('');
@@ -122,23 +123,39 @@ export function ChartView({
 
   const chartContainerRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const draftPressRef = useRef<{ x: number; y: number; isTouch: boolean } | null>(
-    null
-  );
+  const draftPressRef = useRef<{
+    x: number;
+    y: number;
+    isTouch: boolean;
+    time: number;
+  } | null>(null);
   const pinchStartDistRef = useRef<number | null>(null);
   const pinchStartCountRef = useRef<number>(chartState.visibleCount);
+  const panStartMidXRef = useRef<number | null>(null);
+  const panStartOffsetRef = useRef<number>(0);
+  const panOffsetRef = useRef<number>(0);
+  const isTwoFingerGestureRef = useRef<boolean>(false);
   const visibleCountRef = useRef<number>(chartState.visibleCount);
   const maxCandlesRef = useRef<number>(140);
+  const plotWRef = useRef<number>(460);
   const onSyncQuoteRef = useRef(onSyncAssetQuote);
   onSyncQuoteRef.current = onSyncAssetQuote;
 
   const t = getT(lang);
   const activePeriod: ChartPeriod = chartState.period || '6m';
 
+  const sortedAssets = useMemo(
+    () =>
+      [...assets].sort((a, b) =>
+        a.ticker.localeCompare(b.ticker, undefined, { sensitivity: 'base' })
+      ),
+    [assets]
+  );
+
   const currentAsset = useMemo(() => {
     return (
-      assets.find((a) => a.ticker === chartState.currentTicker) ||
-      assets[0] || {
+      sortedAssets.find((a) => a.ticker === chartState.currentTicker) ||
+      sortedAssets[0] || {
         ticker: 'PETR4',
         name: 'Petrobras PN',
         category: 'B3' as const,
@@ -149,7 +166,7 @@ export function ChartView({
         spark: [37, 38.42],
       }
     );
-  }, [assets, chartState.currentTicker]);
+  }, [sortedAssets, chartState.currentTicker]);
 
   const isTesouro =
     currentAsset.category === 'Tesouro Direto' ||
@@ -167,6 +184,10 @@ export function ChartView({
     visibleCountRef.current = chartState.visibleCount;
   }, [chartState.visibleCount]);
 
+  useEffect(() => {
+    panOffsetRef.current = panOffset;
+  }, [panOffset]);
+
   // Clear transient drawing state when switching ticker or Tesouro metric
   useEffect(() => {
     setDraftStart(null);
@@ -177,9 +198,57 @@ export function ChartView({
     setHoveredIdx(null);
   }, [currentAsset.ticker, tesouroMetric]);
 
-  // Fetch real historical OHLCV whenever ticker, timeframe, period, or Tesouro metric changes
+  // Fetch real historical OHLCV and upgrade buffer to 'max' in background so 2-finger pan can travel back in time immediately
   useEffect(() => {
     let active = true;
+    panOffsetRef.current = 0;
+    setPanOffset(0);
+
+    const loadFullBufferInBackground = (currentLen: number) => {
+      if (activePeriod === 'max' || currentAsset.ticker === 'DI1FUT') return;
+      const maxCached = getCachedHistoricalSeries(
+        currentAsset.ticker,
+        chartState.timeframe,
+        'max',
+        tesouroMetric
+      );
+      if (maxCached && maxCached.candles.length > currentLen) {
+        setRawCandles(maxCached.candles);
+        return;
+      }
+      fetchHistoricalSeries(
+        currentAsset,
+        chartState.timeframe,
+        'max',
+        false,
+        tesouroMetric
+      ).then((bgRes) => {
+        if (!active) return;
+        if (bgRes.isRealData && bgRes.candles.length > currentLen) {
+          setRawCandles(bgRes.candles);
+        }
+      });
+    };
+
+    const cachedMax =
+      activePeriod !== 'max'
+        ? getCachedHistoricalSeries(
+            currentAsset.ticker,
+            chartState.timeframe,
+            'max',
+            tesouroMetric
+          )
+        : null;
+    if (cachedMax) {
+      setRawCandles(cachedMax.candles);
+      setIsRealHistory(cachedMax.isRealData);
+      setHistorySource(cachedMax.source);
+      setHistoryPrice(cachedMax.price);
+      setHistoryChange(cachedMax.change);
+      setIsLoadingHistory(false);
+      return;
+    }
+
     const cached = getCachedHistoricalSeries(
       currentAsset.ticker,
       chartState.timeframe,
@@ -193,6 +262,7 @@ export function ChartView({
       setHistoryPrice(cached.price);
       setHistoryChange(cached.change);
       setIsLoadingHistory(false);
+      loadFullBufferInBackground(cached.candles.length);
       return;
     }
 
@@ -222,6 +292,9 @@ export function ChartView({
           source: res.source,
         });
       }
+      if (res.isRealData) {
+        loadFullBufferInBackground(res.candles.length);
+      }
     });
 
     return () => {
@@ -236,30 +309,57 @@ export function ChartView({
     tesouroMetric,
   ]);
 
+  const totalCandles = rawCandles.length > 0 ? rawCandles.length : 60;
+  const minKeep = Math.min(totalCandles, 4);
+  const effectiveVisibleCount = Math.min(
+    totalCandles,
+    Math.max(minKeep, chartState.visibleCount)
+  );
+  const maxPan = Math.max(0, totalCandles - effectiveVisibleCount);
+  const clampedPan = Math.min(maxPan, Math.max(0, Math.round(panOffset)));
+
   const series = useMemo(() => {
     if (rawCandles.length > 0) {
-      const minKeep = Math.min(rawCandles.length, 4);
-      const count = Math.min(
-        rawCandles.length,
-        Math.max(minKeep, chartState.visibleCount)
-      );
-      return rawCandles.slice(rawCandles.length - count);
+      const endIdx = rawCandles.length - clampedPan;
+      const startIdx = Math.max(0, endIdx - effectiveVisibleCount);
+      return rawCandles.slice(startIdx, endIdx);
     }
     return generateSeries(
       currentAsset.price,
       chartState.timeframe,
       Math.min(60, chartState.visibleCount)
     );
-  }, [rawCandles, currentAsset.price, chartState.timeframe, chartState.visibleCount]);
+  }, [
+    rawCandles,
+    clampedPan,
+    effectiveVisibleCount,
+    currentAsset.price,
+    chartState.timeframe,
+    chartState.visibleCount,
+  ]);
 
-  maxCandlesRef.current = rawCandles.length > 0 ? rawCandles.length : 60;
+  maxCandlesRef.current = totalCandles;
 
   const setRangeCount = (nextCount: number) => {
     const maxForTf = Math.max(4, maxCandlesRef.current);
     const minForTf = Math.min(8, maxForTf);
     const clamped = Math.min(maxForTf, Math.max(minForTf, Math.round(nextCount)));
     if (clamped !== visibleCountRef.current) {
+      visibleCountRef.current = clamped;
       onUpdateChartState((prev) => ({ ...prev, visibleCount: clamped }));
+    }
+  };
+
+  const setPanOffsetClamped = (next: number) => {
+    const maxAllowed = Math.max(
+      0,
+      maxCandlesRef.current -
+        Math.min(maxCandlesRef.current, Math.max(4, visibleCountRef.current))
+    );
+    const clamped = Math.min(maxAllowed, Math.max(0, Math.round(next)));
+    if (clamped !== panOffsetRef.current) {
+      panOffsetRef.current = clamped;
+      setPanOffset(clamped);
     }
   };
 
@@ -368,10 +468,12 @@ export function ChartView({
     setEditingState(null);
     setLiveEditPoint(null);
     setHoveredIdx(null);
+    panOffsetRef.current = 0;
+    setPanOffset(0);
     onUpdateChartState((prev) => ({
       ...prev,
       period,
-      visibleCount: PERIOD_DEFAULT_COUNT[period],
+      visibleCount: PERIOD_WINDOW_COUNTS[prev.timeframe][period],
     }));
   };
 
@@ -492,12 +594,14 @@ export function ChartView({
     [savedFibs, liveEditPoint]
   );
 
+  const latestCandle =
+    rawCandles.length > 0 ? rawCandles[rawCandles.length - 1] : series[series.length - 1];
   const lastCandle = series[series.length - 1];
   const inspectedCandle =
     hoveredIdx !== null && series[hoveredIdx] ? series[hoveredIdx] : null;
   const displayHeadlinePrice =
     isTesouro && tesouroMetric === 'taxa'
-      ? historyPrice ?? lastCandle.close
+      ? historyPrice ?? latestCandle.close
       : currentAsset.price;
   const displayHeadlineChange =
     isTesouro && tesouroMetric === 'taxa'
@@ -512,6 +616,7 @@ export function ChartView({
   const padRight = 64;
   const padY = 16;
   const plotW = W - padX - padRight;
+  plotWRef.current = plotW;
   const plotRight = W - padRight;
   const priceBottom = chartState.showVolume ? H - 54 : H - padY;
   const priceHeight = Math.max(60, priceBottom - padY);
@@ -540,11 +645,11 @@ export function ChartView({
     padX + (idx / Math.max(1, series.length - 1)) * plotW;
 
   const xOfPoint = (pt: DrawingPoint) => {
-    const idx = series.length - 1 - pt.offsetFromEnd;
-    return Math.min(plotRight, Math.max(padX, xOf(idx)));
+    const idx = series.length - 1 - (pt.offsetFromEnd - clampedPan);
+    return xOf(idx);
   };
   const yOfPoint = (pt: DrawingPoint) => {
-    return Math.min(priceBottom, Math.max(padY, yOf(pt.price)));
+    return yOf(pt.price);
   };
 
   const clientToSvgCoords = (clientX: number, clientY: number) => {
@@ -563,7 +668,7 @@ export function ChartView({
     const idx = Math.round(
       ((clampedX - padX) / Math.max(1, plotW)) * Math.max(1, series.length - 1)
     );
-    const offsetFromEnd = Math.max(0, series.length - 1 - idx);
+    const offsetFromEnd = Math.max(0, series.length - 1 - idx + clampedPan);
     const ratio = (clampedY - padY) / Math.max(1, priceHeight);
     const rawPrice = useLinearScale
       ? linHigh - ratio * linRange
@@ -690,6 +795,7 @@ export function ChartView({
   };
 
   const handleSvgPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (isTwoFingerGestureRef.current) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
 
     const pt = clientToDrawingPoint(e.clientX, e.clientY);
@@ -718,6 +824,7 @@ export function ChartView({
           x: e.clientX,
           y: e.clientY,
           isTouch: e.pointerType === 'touch',
+          time: Date.now(),
         };
       } else {
         commitDrawing(tool, draftStart, pt);
@@ -729,14 +836,21 @@ export function ChartView({
 
     // 3. Inspect mode when no tool is active
     setSelectedDrawing(null);
-    const idx = Math.max(0, Math.min(series.length - 1, series.length - 1 - pt.offsetFromEnd));
+    const idx = Math.max(
+      0,
+      Math.min(series.length - 1, series.length - 1 - (pt.offsetFromEnd - clampedPan))
+    );
     setHoveredIdx(idx);
   };
 
   const handleSvgPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (isTwoFingerGestureRef.current) return;
     const pt = clientToDrawingPoint(e.clientX, e.clientY);
     setLiveCursor(pt);
-    const idx = Math.max(0, Math.min(series.length - 1, series.length - 1 - pt.offsetFromEnd));
+    const idx = Math.max(
+      0,
+      Math.min(series.length - 1, series.length - 1 - (pt.offsetFromEnd - clampedPan))
+    );
     setHoveredIdx(idx);
 
     if (editingState) {
@@ -756,6 +870,7 @@ export function ChartView({
   };
 
   const handleSvgPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (isTwoFingerGestureRef.current) return;
     const pt = clientToDrawingPoint(e.clientX, e.clientY);
 
     if (editingState) {
@@ -913,6 +1028,7 @@ export function ChartView({
         {fibLevels.map((f) => {
           const val = p2.price + f.pct * (p1.price - p2.price);
           const fy = yOf(val);
+          const labelAnchorX = Math.min(plotRight, rightX);
           const wideEnough = rightX - leftX >= 96;
           return (
             <g key={f.label} pointerEvents="none">
@@ -926,19 +1042,21 @@ export function ChartView({
                 strokeDasharray={isPreview ? '4 2' : '4 3'}
                 opacity={isSelected ? '0.92' : '0.72'}
               />
-              <text
-                x={rightX - 3}
-                y={fy - 2.5}
-                textAnchor="end"
-                fill={f.color}
-                fontSize="9"
-                fontWeight={isSelected ? '600' : '500'}
-                fontFamily="JetBrains Mono, monospace"
-              >
-                {wideEnough
-                  ? `${f.label} · ${formatAxisPrice(displayCurrency, val)}`
-                  : f.label}
-              </text>
+              {labelAnchorX > padX + 20 && (
+                <text
+                  x={labelAnchorX - 3}
+                  y={fy - 2.5}
+                  textAnchor="end"
+                  fill={f.color}
+                  fontSize="9"
+                  fontWeight={isSelected ? '600' : '500'}
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  {wideEnough
+                    ? `${f.label} · ${formatAxisPrice(displayCurrency, val)}`
+                    : f.label}
+                </text>
+              )}
             </g>
           );
         })}
@@ -1194,10 +1312,10 @@ export function ChartView({
   };
 
   return (
-    <div className="min-h-screen bg-[var(--ra-surface)] text-[var(--ra-on-surface)] pb-10">
+    <div className="min-h-screen bg-[var(--ra-surface)] text-[var(--ra-on-surface)] pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
       <div className="max-w-5xl mx-auto">
         {/* Contextual Header */}
-        <header className="sticky top-0 z-20 bg-[var(--ra-surface)]/95 backdrop-blur-sm border-b border-[var(--ra-outline-variant)] px-4 lg:px-6 py-3">
+        <header className="sticky top-0 z-20 bg-[var(--ra-surface)]/95 backdrop-blur-sm border-b border-[var(--ra-outline-variant)] px-4 lg:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <button
@@ -1236,7 +1354,7 @@ export function ChartView({
                 }}
                 className="rounded-lg border border-[var(--ra-outline-variant)] bg-[var(--ra-surface-low)] px-2.5 py-1.5 font-mono text-xs text-[var(--ra-on-surface)] focus:border-[var(--ra-secondary)] focus:outline-none"
               >
-                {assets.map((a) => (
+                {sortedAssets.map((a) => (
                   <option key={a.ticker} value={a.ticker}>
                     {a.ticker}
                   </option>
@@ -1427,9 +1545,15 @@ export function ChartView({
                     role="tab"
                     type="button"
                     aria-selected={active}
-                    onClick={() =>
-                      onUpdateChartState((prev) => ({ ...prev, timeframe: id }))
-                    }
+                    onClick={() => {
+                      panOffsetRef.current = 0;
+                      setPanOffset(0);
+                      onUpdateChartState((prev) => ({
+                        ...prev,
+                        timeframe: id,
+                        visibleCount: PERIOD_WINDOW_COUNTS[id][prev.period || '6m'],
+                      }));
+                    }}
                     className={`rounded-lg py-2 text-xs font-medium whitespace-nowrap transition-colors duration-150 ${
                       active
                         ? 'bg-[var(--ra-surface-lowest)] text-[var(--ra-on-surface)] shadow-sm'
@@ -1618,6 +1742,21 @@ export function ChartView({
                   </button>
                 </div>
 
+                {clampedPan > 0 && (
+                  <button
+                    type="button"
+                    aria-label={t.jumpToLatest}
+                    title={t.jumpToLatest}
+                    onClick={() => {
+                      panOffsetRef.current = 0;
+                      setPanOffset(0);
+                    }}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--ra-secondary)] text-[var(--ra-on-secondary)] hover:opacity-90 transition-opacity touch-manipulation"
+                  >
+                    <ChevronsRight className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                )}
+
                 <button
                   type="button"
                   aria-pressed={isMaximized}
@@ -1650,25 +1789,85 @@ export function ChartView({
               }`}
               onTouchStart={(e) => {
                 if (e.touches.length === 2) {
-                  const dx = e.touches[0].clientX - e.touches[1].clientX;
-                  const dy = e.touches[0].clientY - e.touches[1].clientY;
-                  pinchStartDistRef.current = Math.hypot(dx, dy);
-                  pinchStartCountRef.current = chartState.visibleCount;
+                  isTwoFingerGestureRef.current = true;
+                  if (
+                    draftStart &&
+                    draftPressRef.current?.isTouch &&
+                    Date.now() - draftPressRef.current.time < 300
+                  ) {
+                    setDraftStart(null);
+                    draftPressRef.current = null;
+                  }
+                  setEditingState(null);
+                  setLiveEditPoint(null);
+                  setHoveredIdx(null);
+                  setLiveCursor(null);
+
+                  const t0 = e.touches[0];
+                  const t1 = e.touches[1];
+                  pinchStartDistRef.current = Math.hypot(
+                    t0.clientX - t1.clientX,
+                    t0.clientY - t1.clientY
+                  );
+                  pinchStartCountRef.current = Math.min(
+                    maxCandlesRef.current,
+                    visibleCountRef.current
+                  );
+                  panStartMidXRef.current = (t0.clientX + t1.clientX) / 2;
+                  panStartOffsetRef.current = panOffsetRef.current;
                 }
               }}
               onTouchMove={(e) => {
-                if (e.touches.length === 2 && pinchStartDistRef.current) {
-                  const dx = e.touches[0].clientX - e.touches[1].clientX;
-                  const dy = e.touches[0].clientY - e.touches[1].clientY;
-                  const dist = Math.hypot(dx, dy);
-                  if (dist > 10) {
+                if (
+                  e.touches.length === 2 &&
+                  pinchStartDistRef.current !== null &&
+                  panStartMidXRef.current !== null
+                ) {
+                  const t0 = e.touches[0];
+                  const t1 = e.touches[1];
+                  const dist = Math.hypot(
+                    t0.clientX - t1.clientX,
+                    t0.clientY - t1.clientY
+                  );
+                  const midX = (t0.clientX + t1.clientX) / 2;
+
+                  let targetCount = pinchStartCountRef.current;
+                  if (dist > 10 && Math.abs(dist - pinchStartDistRef.current) > 12) {
                     const ratio = pinchStartDistRef.current / dist;
-                    setRangeCount(pinchStartCountRef.current * ratio);
+                    targetCount = Math.round(pinchStartCountRef.current * ratio);
+                    setRangeCount(targetCount);
                   }
+
+                  const clampedCount = Math.min(
+                    maxCandlesRef.current,
+                    Math.max(Math.min(maxCandlesRef.current, 4), targetCount)
+                  );
+                  const pxPerCandle = Math.max(
+                    2,
+                    plotWRef.current / Math.max(1, clampedCount)
+                  );
+                  const dx = midX - panStartMidXRef.current;
+                  const deltaCandles = dx / pxPerCandle;
+                  setPanOffsetClamped(panStartOffsetRef.current + deltaCandles);
                 }
               }}
               onTouchEnd={(e) => {
-                if (e.touches.length < 2) pinchStartDistRef.current = null;
+                if (e.touches.length < 2) {
+                  pinchStartDistRef.current = null;
+                  panStartMidXRef.current = null;
+                }
+                if (e.touches.length === 0) {
+                  isTwoFingerGestureRef.current = false;
+                }
+              }}
+              onTouchCancel={(e) => {
+                if (e.touches.length < 2) {
+                  pinchStartDistRef.current = null;
+                  panStartMidXRef.current = null;
+                }
+                if (e.touches.length === 0) {
+                  isTwoFingerGestureRef.current = false;
+                }
               }}
               onPointerLeave={(e) => {
                 if (e.pointerType !== 'touch') {
@@ -1684,11 +1883,16 @@ export function ChartView({
               <svg
                 ref={svgRef}
                 viewBox={`0 0 ${W} ${H}`}
-                className="w-full h-full overflow-visible cursor-crosshair"
+                className="w-full h-full overflow-hidden cursor-crosshair"
                 onPointerDown={handleSvgPointerDown}
                 onPointerMove={handleSvgPointerMove}
                 onPointerUp={handleSvgPointerUp}
               >
+                <defs>
+                  <clipPath id="chart-plot-clip">
+                    <rect x={0} y={0} width={plotRight} height={H} />
+                  </clipPath>
+                </defs>
                 {/* Price Gridlines */}
                 {[0, 1, 2, 3].map((g) => {
                   const gy = padY + (g / 3) * priceHeight;
@@ -1812,64 +2016,66 @@ export function ChartView({
                   </g>
                 )}
 
-                {/* Multiple Fibonacci Retracements (Always visible and editable) */}
-                {fibs.map((fb) =>
-                  renderFibGraphic(
-                    fb.id,
-                    fb.p1,
-                    fb.p2,
-                    false,
-                    selectedDrawing?.kind === 'fibonacci' &&
-                      selectedDrawing.id === fb.id
-                  )
-                )}
-
-                {/* Live Fibonacci Creation Preview */}
-                {chartState.activeTool === 'fibonacci' &&
-                  draftStart &&
-                  liveCursor &&
-                  renderFibGraphic('draft-fib', draftStart, liveCursor, true, true)}
-
-                {/* Multiple Rulers (Always visible and editable) */}
-                {rulers.map((r) =>
-                  renderRulerGraphic(
-                    r.id,
-                    r.p1,
-                    r.p2,
-                    false,
-                    selectedDrawing?.kind === 'regua' && selectedDrawing.id === r.id
-                  )
-                )}
-
-                {/* Live Ruler Creation Preview */}
-                {chartState.activeTool === 'regua' &&
-                  draftStart &&
-                  liveCursor &&
-                  renderRulerGraphic('draft-ruler', draftStart, liveCursor, true, true)}
-
-                {/* Multiple Trend Lines (Always visible and editable) */}
-                {trends.map((tr) =>
-                  renderTrendGraphic(
-                    tr.id,
-                    tr.p1,
-                    tr.p2,
-                    false,
-                    selectedDrawing?.kind === 'tendencia' &&
-                      selectedDrawing.id === tr.id
-                  )
-                )}
-
-                {/* Live Trend Line Creation Preview */}
-                {chartState.activeTool === 'tendencia' &&
-                  draftStart &&
-                  liveCursor &&
-                  renderTrendGraphic(
-                    'draft-trend',
-                    draftStart,
-                    liveCursor,
-                    true,
-                    true
+                <g clipPath="url(#chart-plot-clip)">
+                  {/* Multiple Fibonacci Retracements (Always visible and editable) */}
+                  {fibs.map((fb) =>
+                    renderFibGraphic(
+                      fb.id,
+                      fb.p1,
+                      fb.p2,
+                      false,
+                      selectedDrawing?.kind === 'fibonacci' &&
+                        selectedDrawing.id === fb.id
+                    )
                   )}
+
+                  {/* Live Fibonacci Creation Preview */}
+                  {chartState.activeTool === 'fibonacci' &&
+                    draftStart &&
+                    liveCursor &&
+                    renderFibGraphic('draft-fib', draftStart, liveCursor, true, true)}
+
+                  {/* Multiple Rulers (Always visible and editable) */}
+                  {rulers.map((r) =>
+                    renderRulerGraphic(
+                      r.id,
+                      r.p1,
+                      r.p2,
+                      false,
+                      selectedDrawing?.kind === 'regua' && selectedDrawing.id === r.id
+                    )
+                  )}
+
+                  {/* Live Ruler Creation Preview */}
+                  {chartState.activeTool === 'regua' &&
+                    draftStart &&
+                    liveCursor &&
+                    renderRulerGraphic('draft-ruler', draftStart, liveCursor, true, true)}
+
+                  {/* Multiple Trend Lines (Always visible and editable) */}
+                  {trends.map((tr) =>
+                    renderTrendGraphic(
+                      tr.id,
+                      tr.p1,
+                      tr.p2,
+                      false,
+                      selectedDrawing?.kind === 'tendencia' &&
+                        selectedDrawing.id === tr.id
+                    )
+                  )}
+
+                  {/* Live Trend Line Creation Preview */}
+                  {chartState.activeTool === 'tendencia' &&
+                    draftStart &&
+                    liveCursor &&
+                    renderTrendGraphic(
+                      'draft-trend',
+                      draftStart,
+                      liveCursor,
+                      true,
+                      true
+                    )}
+                </g>
 
                 {/* Full Horizontal & Vertical Crosshair */}
                 {hoveredIdx !== null &&

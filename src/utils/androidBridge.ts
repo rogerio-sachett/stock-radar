@@ -11,10 +11,22 @@ const STATUS_BAR_COLORS: Record<ThemeMode, string> = {
 
 export async function syncStatusBarTheme(theme: ThemeMode): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
+  const hex = STATUS_BAR_COLORS[theme];
+  const isDark = theme === 'dark';
+
   try {
-    await StatusBar.setBackgroundColor({ color: STATUS_BAR_COLORS[theme] });
+    const win = window as unknown as {
+      RadarAtivosSystem?: { setSystemBars?: (color: string, dark: boolean) => void };
+    };
+    win.RadarAtivosSystem?.setSystemBars?.(hex, isDark);
+  } catch {
+    // Ignore native system bar bridge errors
+  }
+
+  try {
+    await StatusBar.setBackgroundColor({ color: hex });
     await StatusBar.setStyle({
-      style: theme === 'dark' ? Style.Dark : Style.Light,
+      style: isDark ? Style.Dark : Style.Light,
     });
   } catch {
     // Ignore when StatusBar plugin is unavailable

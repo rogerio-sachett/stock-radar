@@ -35,6 +35,12 @@ function readStoredJson<T>(key: string, fallback: T): T {
   }
 }
 
+function sortAssetsAlpha(list: AssetItem[]): AssetItem[] {
+  return [...list].sort((a, b) =>
+    a.ticker.localeCompare(b.ticker, undefined, { sensitivity: 'base' })
+  );
+}
+
 export default function App() {
   const [route, setRoute] = useState<ViewRoute>('dashboard');
 
@@ -56,7 +62,9 @@ export default function App() {
 
   const [assets, setAssets] = useState<AssetItem[]>(() => {
     const saved = readStoredJson<AssetItem[]>(STORAGE_KEYS.assets, []);
-    return Array.isArray(saved) && saved.length > 0 ? saved : DEFAULT_ASSETS;
+    return sortAssetsAlpha(
+      Array.isArray(saved) && saved.length > 0 ? saved : DEFAULT_ASSETS
+    );
   });
 
   const [watchlists, setWatchlists] = useState<Watchlist[]>(() => {
@@ -228,7 +236,7 @@ export default function App() {
     try {
       Object.values(STORAGE_KEYS).forEach((k) => localStorage.removeItem(k));
     } catch {}
-    setAssets(DEFAULT_ASSETS);
+    setAssets(sortAssetsAlpha(DEFAULT_ASSETS));
     setWatchlists(DEFAULT_WATCHLISTS);
     setActiveListId('all');
     setExpandedTicker('PETR4');
@@ -266,7 +274,7 @@ export default function App() {
     setAssets((prev) => {
       if (prev.some((a) => a.ticker === cleanTicker)) return prev;
       added = true;
-      return [newAsset, ...prev];
+      return sortAssetsAlpha([newAsset, ...prev]);
     });
     setExpandedTicker(cleanTicker);
 
@@ -315,7 +323,7 @@ export default function App() {
         return prev.filter((a) => a.ticker !== item.ticker);
       }
       wasAdded = true;
-      return [newAsset, ...prev];
+      return sortAssetsAlpha([newAsset, ...prev]);
     });
 
     if (wasAdded) {

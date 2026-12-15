@@ -104,7 +104,11 @@ export function CatalogView({
   const filteredCatalog = useMemo(() => {
     const q = query.trim();
     if (!q) {
-      return combinedCatalog.filter((item) => item.category === selectedCat);
+      return combinedCatalog
+        .filter((item) => item.category === selectedCat)
+        .sort((a, b) =>
+          a.ticker.localeCompare(b.ticker, undefined, { sensitivity: 'base' })
+        );
     }
 
     const qLower = q.toLowerCase();
@@ -148,10 +152,10 @@ export function CatalogView({
   const cleanQueryTicker = query.trim().toUpperCase();
 
   return (
-    <div className="min-h-screen bg-[var(--ra-surface)] text-[var(--ra-on-surface)] pb-24">
+    <div className="min-h-screen bg-[var(--ra-surface)] text-[var(--ra-on-surface)] pb-[calc(6.5rem+env(safe-area-inset-bottom))]">
       <div className="max-w-5xl mx-auto">
         {/* Task Flow Header */}
-        <header className="sticky top-0 z-20 bg-[var(--ra-surface)]/95 backdrop-blur-sm border-b border-[var(--ra-outline-variant)] px-4 lg:px-6 py-3">
+        <header className="sticky top-0 z-20 bg-[var(--ra-surface)]/95 backdrop-blur-sm border-b border-[var(--ra-outline-variant)] px-4 lg:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <button
@@ -332,7 +336,7 @@ export function CatalogView({
       </div>
 
       {/* Bottom Action Bar */}
-      <div className="fixed bottom-0 left-0 right-0 z-20 bg-[var(--ra-surface)]/95 backdrop-blur-sm border-t border-[var(--ra-outline-variant)] px-4 py-3">
+      <div className="fixed bottom-0 left-0 right-0 z-20 bg-[var(--ra-surface)]/95 backdrop-blur-sm border-t border-[var(--ra-outline-variant)] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="max-w-5xl mx-auto flex justify-end">
           <button
             type="button"
