@@ -88,15 +88,16 @@ export default function App() {
         ...DEFAULT_CHART_STATE,
         currentTicker: saved?.currentTicker || DEFAULT_CHART_STATE.currentTicker,
         showVolume: saved?.showVolume ?? DEFAULT_CHART_STATE.showVolume,
-        fibByTicker: saved?.fibByTicker || {},
       };
     }
     return {
       ...DEFAULT_CHART_STATE,
       ...saved,
+      schemaVersion: 3,
+      tesouroMetric: saved.tesouroMetric === 'taxa' ? 'taxa' : 'preco',
       trendsByTicker: saved.trendsByTicker || {},
       rulersByTicker: saved.rulersByTicker || {},
-      fibByTicker: saved.fibByTicker || {},
+      fibsByTicker: saved.fibsByTicker || {},
     };
   });
 

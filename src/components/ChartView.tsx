@@ -25,10 +25,12 @@ import {
   ChartType,
   DrawingPoint,
   LangMode,
+  TesouroMetric,
   ThemeMode,
   Timeframe,
 } from '../types';
 import { setOrientationMode } from '../utils/androidBridge';
+import { resolveTesouroSpec } from '../utils/marketDataShared';
 import {
   fetchHistoricalSeries,
   formatAxisPrice,
@@ -57,8 +59,10 @@ interface ChartViewProps {
   onBack: () => void;
 }
 
+type DrawingKind = 'tendencia' | 'regua' | 'fibonacci';
+
 interface EditingState {
-  kind: 'tendencia' | 'regua';
+  kind: DrawingKind;
   id: string;
   endpoint: 'p1' | 'p2';
   startX: number;
@@ -68,7 +72,7 @@ interface EditingState {
 }
 
 interface LiveEditPoint {
-  kind: 'tendencia' | 'regua';
+  kind: DrawingKind;
   id: string;
   endpoint: 'p1' | 'p2';
   point: DrawingPoint;
@@ -96,13 +100,12 @@ export function ChartView({
 }: ChartViewProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-  const [pendingFibIdx, setPendingFibIdx] = useState<number | null>(null);
   const [draftStart, setDraftStart] = useState<DrawingPoint | null>(null);
   const [liveCursor, setLiveCursor] = useState<DrawingPoint | null>(null);
   const [editingState, setEditingState] = useState<EditingState | null>(null);
   const [liveEditPoint, setLiveEditPoint] = useState<LiveEditPoint | null>(null);
   const [selectedDrawing, setSelectedDrawing] = useState<{
-    kind: 'tendencia' | 'regua';
+    kind: DrawingKind;
     id: string;
   } | null>(null);
   const [isMaximized, setIsMaximized] = useState(false);
@@ -114,6 +117,8 @@ export function ChartView({
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
   const [isRealHistory, setIsRealHistory] = useState(false);
   const [historySource, setHistorySource] = useState<string>('');
+  const [historyPrice, setHistoryPrice] = useState<number | null>(null);
+  const [historyChange, setHistoryChange] = useState<number | null>(null);
 
   const chartContainerRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -146,59 +151,90 @@ export function ChartView({
     );
   }, [assets, chartState.currentTicker]);
 
+  const isTesouro =
+    currentAsset.category === 'Tesouro Direto' ||
+    resolveTesouroSpec(currentAsset.ticker) !== null;
+  const tesouroMetric: TesouroMetric =
+    isTesouro && chartState.tesouroMetric === 'taxa' ? 'taxa' : 'preco';
+  const displayCurrency: 'R$' | 'US$' | 'pts' | '%' =
+    isTesouro && tesouroMetric === 'taxa' ? '%' : currentAsset.currency;
+  const drawingKey =
+    isTesouro && tesouroMetric === 'taxa'
+      ? `${currentAsset.ticker}::taxa`
+      : currentAsset.ticker;
+
   useEffect(() => {
     visibleCountRef.current = chartState.visibleCount;
   }, [chartState.visibleCount]);
 
-  // Clear transient drawing state when switching ticker or tool
+  // Clear transient drawing state when switching ticker or Tesouro metric
   useEffect(() => {
     setDraftStart(null);
     setLiveCursor(null);
     setEditingState(null);
     setLiveEditPoint(null);
-    setPendingFibIdx(null);
     setSelectedDrawing(null);
-  }, [currentAsset.ticker]);
+    setHoveredIdx(null);
+  }, [currentAsset.ticker, tesouroMetric]);
 
-  // Fetch real historical OHLCV whenever ticker, timeframe, or period changes
+  // Fetch real historical OHLCV whenever ticker, timeframe, period, or Tesouro metric changes
   useEffect(() => {
     let active = true;
     const cached = getCachedHistoricalSeries(
       currentAsset.ticker,
       chartState.timeframe,
-      activePeriod
+      activePeriod,
+      tesouroMetric
     );
     if (cached) {
       setRawCandles(cached.candles);
       setIsRealHistory(cached.isRealData);
       setHistorySource(cached.source);
+      setHistoryPrice(cached.price);
+      setHistoryChange(cached.change);
       setIsLoadingHistory(false);
       return;
     }
 
     setIsLoadingHistory(true);
-    fetchHistoricalSeries(currentAsset, chartState.timeframe, activePeriod).then(
-      (res) => {
-        if (!active) return;
-        setRawCandles(res.candles);
-        setIsRealHistory(res.isRealData);
-        setHistorySource(res.source);
-        setIsLoadingHistory(false);
-        if (res.isRealData && res.price > 0) {
-          onSyncQuoteRef.current?.(currentAsset.ticker, {
-            price: res.price,
-            change: res.change ?? undefined,
-            source: res.source,
-          });
-        }
+    fetchHistoricalSeries(
+      currentAsset,
+      chartState.timeframe,
+      activePeriod,
+      false,
+      tesouroMetric
+    ).then((res) => {
+      if (!active) return;
+      setRawCandles(res.candles);
+      setIsRealHistory(res.isRealData);
+      setHistorySource(res.source);
+      setHistoryPrice(res.price);
+      setHistoryChange(res.change);
+      setIsLoadingHistory(false);
+      if (
+        tesouroMetric === 'preco' &&
+        res.isRealData &&
+        res.price > 0
+      ) {
+        onSyncQuoteRef.current?.(currentAsset.ticker, {
+          price: res.price,
+          change: res.change ?? undefined,
+          source: res.source,
+        });
       }
-    );
+    });
 
     return () => {
       active = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentAsset.ticker, currentAsset.category, chartState.timeframe, activePeriod]);
+  }, [
+    currentAsset.ticker,
+    currentAsset.category,
+    chartState.timeframe,
+    activePeriod,
+    tesouroMetric,
+  ]);
 
   const series = useMemo(() => {
     if (rawCandles.length > 0) {
@@ -340,7 +376,6 @@ export function ChartView({
   };
 
   const handleToolToggle = (tool: Exclude<ChartTool, null>) => {
-    setPendingFibIdx(null);
     setDraftStart(null);
     setEditingState(null);
     setLiveEditPoint(null);
@@ -350,49 +385,66 @@ export function ChartView({
     }));
   };
 
+  const handleTesouroMetricChange = (metric: TesouroMetric) => {
+    if (metric === tesouroMetric) return;
+    onUpdateChartState((prev) => ({
+      ...prev,
+      tesouroMetric: metric,
+    }));
+  };
+
   const handleDeleteSelectedDrawing = () => {
     if (!selectedDrawing) return;
     const { kind, id } = selectedDrawing;
     setSelectedDrawing(null);
     onUpdateChartState((prev) => {
       if (kind === 'tendencia') {
-        const list = prev.trendsByTicker[currentAsset.ticker] || [];
+        const list = prev.trendsByTicker[drawingKey] || [];
         return {
           ...prev,
           trendsByTicker: {
             ...prev.trendsByTicker,
-            [currentAsset.ticker]: list.filter((d) => d.id !== id),
+            [drawingKey]: list.filter((d) => d.id !== id),
           },
         };
       }
-      const list = prev.rulersByTicker[currentAsset.ticker] || [];
+      if (kind === 'fibonacci') {
+        const list = prev.fibsByTicker?.[drawingKey] || [];
+        return {
+          ...prev,
+          fibsByTicker: {
+            ...prev.fibsByTicker,
+            [drawingKey]: list.filter((d) => d.id !== id),
+          },
+        };
+      }
+      const list = prev.rulersByTicker[drawingKey] || [];
       return {
         ...prev,
         rulersByTicker: {
           ...prev.rulersByTicker,
-          [currentAsset.ticker]: list.filter((d) => d.id !== id),
+          [drawingKey]: list.filter((d) => d.id !== id),
         },
       };
     });
   };
 
   const handleClearTools = () => {
-    setPendingFibIdx(null);
     setDraftStart(null);
     setEditingState(null);
     setLiveEditPoint(null);
     setSelectedDrawing(null);
     onUpdateChartState((prev) => {
-      const nextFib = { ...prev.fibByTicker };
+      const nextFibs = { ...(prev.fibsByTicker || {}) };
       const nextTrends = { ...prev.trendsByTicker };
       const nextRulers = { ...prev.rulersByTicker };
-      delete nextFib[currentAsset.ticker];
-      delete nextTrends[currentAsset.ticker];
-      delete nextRulers[currentAsset.ticker];
+      delete nextFibs[drawingKey];
+      delete nextTrends[drawingKey];
+      delete nextRulers[drawingKey];
       return {
         ...prev,
         activeTool: null,
-        fibByTicker: nextFib,
+        fibsByTicker: nextFibs,
         trendsByTicker: nextTrends,
         rulersByTicker: nextRulers,
       };
@@ -400,9 +452,9 @@ export function ChartView({
   };
 
   // Drawings arrays with live editing override applied for 60fps feedback
-  const savedTrends = chartState.trendsByTicker?.[currentAsset.ticker] || [];
-  const savedRulers = chartState.rulersByTicker?.[currentAsset.ticker] || [];
-  const fibPoints = chartState.fibByTicker?.[currentAsset.ticker] || null;
+  const savedTrends = chartState.trendsByTicker?.[drawingKey] || [];
+  const savedRulers = chartState.rulersByTicker?.[drawingKey] || [];
+  const savedFibs = chartState.fibsByTicker?.[drawingKey] || [];
 
   const trends: ChartDrawing[] = useMemo(
     () =>
@@ -428,12 +480,32 @@ export function ChartView({
     [savedRulers, liveEditPoint]
   );
 
-  const isUp = currentAsset.change >= 0;
+  const fibs: ChartDrawing[] = useMemo(
+    () =>
+      savedFibs.map((d) =>
+        liveEditPoint &&
+        liveEditPoint.kind === 'fibonacci' &&
+        liveEditPoint.id === d.id
+          ? { ...d, [liveEditPoint.endpoint]: liveEditPoint.point }
+          : d
+      ),
+    [savedFibs, liveEditPoint]
+  );
+
   const lastCandle = series[series.length - 1];
   const inspectedCandle =
     hoveredIdx !== null && series[hoveredIdx] ? series[hoveredIdx] : null;
+  const displayHeadlinePrice =
+    isTesouro && tesouroMetric === 'taxa'
+      ? historyPrice ?? lastCandle.close
+      : currentAsset.price;
+  const displayHeadlineChange =
+    isTesouro && tesouroMetric === 'taxa'
+      ? historyChange ?? 0
+      : currentAsset.change;
+  const isUp = displayHeadlineChange >= 0;
 
-  // Chart SVG dimensions & logarithmic Y-scale math matched 1:1 to container
+  // Chart SVG dimensions & Y-scale math (logarithmic for positive series, linear when <= 0 such as low Selic spreads)
   const W = Math.max(280, containerSize.w);
   const H = Math.max(200, containerSize.h);
   const padX = 10;
@@ -446,6 +518,13 @@ export function ChartView({
 
   const allHigh = Math.max(...series.map((d) => d.high));
   const allLow = Math.min(...series.map((d) => d.low));
+  const useLinearScale = allLow <= 0;
+
+  const linPad = Math.max(0.05, (allHigh - allLow) * 0.08);
+  const linHigh = allHigh + linPad;
+  const linLow = allLow - linPad;
+  const linRange = linHigh - linLow || 0.1;
+
   const rawLogHigh = Math.log(Math.max(0.0001, allHigh));
   const rawLogLow = Math.log(Math.max(0.0001, allLow));
   const isFlat = rawLogHigh - rawLogLow < 0.0001;
@@ -454,7 +533,9 @@ export function ChartView({
   const logRange = logHigh - logLow || 0.01;
 
   const yOf = (val: number) =>
-    padY + ((logHigh - Math.log(Math.max(0.0001, val))) / logRange) * priceHeight;
+    useLinearScale
+      ? padY + ((linHigh - val) / linRange) * priceHeight
+      : padY + ((logHigh - Math.log(Math.max(0.0001, val))) / logRange) * priceHeight;
   const xOf = (idx: number) =>
     padX + (idx / Math.max(1, series.length - 1)) * plotW;
 
@@ -483,34 +564,49 @@ export function ChartView({
       ((clampedX - padX) / Math.max(1, plotW)) * Math.max(1, series.length - 1)
     );
     const offsetFromEnd = Math.max(0, series.length - 1 - idx);
-    const logVal =
-      logHigh - ((clampedY - padY) / Math.max(1, priceHeight)) * logRange;
-    const rawPrice = Math.exp(logVal);
+    const ratio = (clampedY - padY) / Math.max(1, priceHeight);
+    const rawPrice = useLinearScale
+      ? linHigh - ratio * linRange
+      : Math.exp(logHigh - ratio * logRange);
     const price = allHigh < 20 ? +rawPrice.toFixed(4) : +rawPrice.toFixed(2);
     return { offsetFromEnd, price };
   };
 
-  const commitDrawing = (kind: 'tendencia' | 'regua', p1: DrawingPoint, p2: DrawingPoint) => {
+  const commitDrawing = (
+    kind: DrawingKind,
+    p1: DrawingPoint,
+    p2: DrawingPoint
+  ) => {
     const id = `${kind}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const nextDrawing: ChartDrawing = { id, p1, p2 };
     setSelectedDrawing({ kind, id });
     onUpdateChartState((prev) => {
       if (kind === 'tendencia') {
-        const list = prev.trendsByTicker?.[currentAsset.ticker] || [];
+        const list = prev.trendsByTicker?.[drawingKey] || [];
         return {
           ...prev,
           trendsByTicker: {
             ...prev.trendsByTicker,
-            [currentAsset.ticker]: [...list, nextDrawing],
+            [drawingKey]: [...list, nextDrawing],
           },
         };
       }
-      const list = prev.rulersByTicker?.[currentAsset.ticker] || [];
+      if (kind === 'fibonacci') {
+        const list = prev.fibsByTicker?.[drawingKey] || [];
+        return {
+          ...prev,
+          fibsByTicker: {
+            ...prev.fibsByTicker,
+            [drawingKey]: [...list, nextDrawing],
+          },
+        };
+      }
+      const list = prev.rulersByTicker?.[drawingKey] || [];
       return {
         ...prev,
         rulersByTicker: {
           ...prev.rulersByTicker,
-          [currentAsset.ticker]: [...list, nextDrawing],
+          [drawingKey]: [...list, nextDrawing],
         },
       };
     });
@@ -519,23 +615,35 @@ export function ChartView({
   const commitEndpointEdit = (edit: LiveEditPoint) => {
     onUpdateChartState((prev) => {
       if (edit.kind === 'tendencia') {
-        const list = prev.trendsByTicker?.[currentAsset.ticker] || [];
+        const list = prev.trendsByTicker?.[drawingKey] || [];
         return {
           ...prev,
           trendsByTicker: {
             ...prev.trendsByTicker,
-            [currentAsset.ticker]: list.map((d) =>
+            [drawingKey]: list.map((d) =>
               d.id === edit.id ? { ...d, [edit.endpoint]: edit.point } : d
             ),
           },
         };
       }
-      const list = prev.rulersByTicker?.[currentAsset.ticker] || [];
+      if (edit.kind === 'fibonacci') {
+        const list = prev.fibsByTicker?.[drawingKey] || [];
+        return {
+          ...prev,
+          fibsByTicker: {
+            ...prev.fibsByTicker,
+            [drawingKey]: list.map((d) =>
+              d.id === edit.id ? { ...d, [edit.endpoint]: edit.point } : d
+            ),
+          },
+        };
+      }
+      const list = prev.rulersByTicker?.[drawingKey] || [];
       return {
         ...prev,
         rulersByTicker: {
           ...prev.rulersByTicker,
-          [currentAsset.ticker]: list.map((d) =>
+          [drawingKey]: list.map((d) =>
             d.id === edit.id ? { ...d, [edit.endpoint]: edit.point } : d
           ),
         },
@@ -544,7 +652,7 @@ export function ChartView({
   };
 
   const handleEndpointPointerDown = (
-    kind: 'tendencia' | 'regua',
+    kind: DrawingKind,
     id: string,
     endpoint: 'p1' | 'p2',
     e: React.PointerEvent
@@ -558,7 +666,9 @@ export function ChartView({
     const targetDrawing =
       kind === 'tendencia'
         ? savedTrends.find((d) => d.id === id)
-        : savedRulers.find((d) => d.id === id);
+        : kind === 'fibonacci'
+          ? savedFibs.find((d) => d.id === id)
+          : savedRulers.find((d) => d.id === id);
     if (!targetDrawing) return;
 
     setSelectedDrawing({ kind, id });
@@ -600,8 +710,8 @@ export function ChartView({
 
     const tool = chartState.activeTool;
 
-    // 2. Trend Line or Ruler creation (click 1 -> live move -> click 2)
-    if (tool === 'tendencia' || tool === 'regua') {
+    // 2. Fibonacci, Trend Line, or Ruler creation (click 1 -> live move -> click 2)
+    if (tool === 'tendencia' || tool === 'regua' || tool === 'fibonacci') {
       if (draftStart === null) {
         setDraftStart(pt);
         draftPressRef.current = {
@@ -617,23 +727,7 @@ export function ChartView({
       return;
     }
 
-    // 3. Fibonacci 2-point selection
-    if (tool === 'fibonacci') {
-      const idx = Math.max(0, Math.min(series.length - 1, series.length - 1 - pt.offsetFromEnd));
-      if (pendingFibIdx === null) {
-        setPendingFibIdx(idx);
-      } else {
-        const pair: [number, number] = [pendingFibIdx, idx];
-        setPendingFibIdx(null);
-        onUpdateChartState((prev) => ({
-          ...prev,
-          fibByTicker: { ...prev.fibByTicker, [currentAsset.ticker]: pair },
-        }));
-      }
-      return;
-    }
-
-    // 4. Inspect mode when no tool is active
+    // 3. Inspect mode when no tool is active
     setSelectedDrawing(null);
     const idx = Math.max(0, Math.min(series.length - 1, series.length - 1 - pt.offsetFromEnd));
     setHoveredIdx(idx);
@@ -685,7 +779,9 @@ export function ChartView({
     if (
       draftStart &&
       draftPressRef.current?.isTouch &&
-      (chartState.activeTool === 'tendencia' || chartState.activeTool === 'regua')
+      (chartState.activeTool === 'tendencia' ||
+        chartState.activeTool === 'regua' ||
+        chartState.activeTool === 'fibonacci')
     ) {
       const dist = Math.hypot(
         e.clientX - draftPressRef.current.x,
@@ -699,19 +795,6 @@ export function ChartView({
     }
   };
 
-  // Compute Fibonacci levels
-  let fibHigh = allHigh;
-  let fibLow = allLow;
-  if (Array.isArray(fibPoints) && fibPoints.length === 2) {
-    const f1 = Math.min(series.length - 1, Math.max(0, fibPoints[0]));
-    const f2 = Math.min(series.length - 1, Math.max(0, fibPoints[1]));
-    const slice = series.slice(Math.min(f1, f2), Math.max(f1, f2) + 1);
-    if (slice.length > 0) {
-      fibHigh = Math.max(...slice.map((s) => s.high));
-      fibLow = Math.min(...slice.map((s) => s.low));
-    }
-  }
-  const fibRange = fibHigh - fibLow || allHigh - allLow || 1;
   const fibLevels = [
     { pct: 0, label: '0%', color: 'var(--ra-primary)' },
     { pct: 0.236, label: '23.6%', color: 'var(--ra-secondary)' },
@@ -756,11 +839,155 @@ export function ChartView({
 
   const toolHintText = editingState
     ? t.movingEndpointHint
-    : draftStart !== null || pendingFibIdx !== null
+    : draftStart !== null
       ? t.pendingSecondPoint
       : chartState.activeTool
         ? t.hints[chartState.activeTool]
         : t.hints.none;
+
+  const renderFibGraphic = (
+    key: string,
+    p1: DrawingPoint,
+    p2: DrawingPoint,
+    isPreview: boolean,
+    isSelected: boolean
+  ) => {
+    const x1 = xOfPoint(p1);
+    const y1 = yOfPoint(p1);
+    const x2 = xOfPoint(p2);
+    const y2 = yOfPoint(p2);
+    const leftX = Math.min(x1, x2);
+    const rightX = Math.max(leftX + 24, Math.max(x1, x2));
+    const topY = Math.min(y1, y2);
+    const boxH = Math.max(12, Math.abs(y2 - y1));
+    const anchorStroke = isSelected ? 'var(--ra-secondary)' : 'var(--ra-primary)';
+
+    return (
+      <g key={key}>
+        {!isPreview && (
+          <>
+            <rect
+              x={leftX}
+              y={topY}
+              width={rightX - leftX}
+              height={boxH}
+              fill="transparent"
+              className="cursor-pointer"
+              onPointerDown={(e) => {
+                if (draftStart !== null || editingState?.stickyMove) return;
+                e.stopPropagation();
+                setSelectedDrawing({ kind: 'fibonacci', id: key });
+              }}
+            />
+            <line
+              x1={x1}
+              y1={y1}
+              x2={x2}
+              y2={y2}
+              stroke="transparent"
+              strokeWidth="14"
+              className="cursor-pointer"
+              onPointerDown={(e) => {
+                if (draftStart !== null || editingState?.stickyMove) return;
+                e.stopPropagation();
+                setSelectedDrawing({ kind: 'fibonacci', id: key });
+              }}
+            />
+          </>
+        )}
+
+        {/* Diagonal anchor reference line */}
+        <line
+          x1={x1}
+          y1={y1}
+          x2={x2}
+          y2={y2}
+          stroke={anchorStroke}
+          strokeWidth={isSelected ? '1.1' : '0.85'}
+          strokeDasharray="3 3"
+          opacity={isSelected ? '0.85' : '0.55'}
+          pointerEvents="none"
+        />
+
+        {/* Horizontal retracement levels between p1 and p2 */}
+        {fibLevels.map((f) => {
+          const val = p2.price + f.pct * (p1.price - p2.price);
+          const fy = yOf(val);
+          const wideEnough = rightX - leftX >= 96;
+          return (
+            <g key={f.label} pointerEvents="none">
+              <line
+                x1={leftX}
+                y1={fy}
+                x2={rightX}
+                y2={fy}
+                stroke={f.color}
+                strokeWidth={isSelected ? '1.1' : '0.85'}
+                strokeDasharray={isPreview ? '4 2' : '4 3'}
+                opacity={isSelected ? '0.92' : '0.72'}
+              />
+              <text
+                x={rightX - 3}
+                y={fy - 2.5}
+                textAnchor="end"
+                fill={f.color}
+                fontSize="9"
+                fontWeight={isSelected ? '600' : '500'}
+                fontFamily="JetBrains Mono, monospace"
+              >
+                {wideEnough
+                  ? `${f.label} · ${formatAxisPrice(displayCurrency, val)}`
+                  : f.label}
+              </text>
+            </g>
+          );
+        })}
+
+        {!isPreview && (
+          <>
+            <g
+              className="cursor-grab active:cursor-grabbing"
+              onPointerDown={(e) =>
+                handleEndpointPointerDown('fibonacci', key, 'p1', e)
+              }
+            >
+              <circle cx={x1} cy={y1} r="12" fill="transparent" />
+              <circle
+                cx={x1}
+                cy={y1}
+                r={isSelected ? '4.2' : '3.2'}
+                fill="var(--ra-surface-lowest)"
+                stroke={anchorStroke}
+                strokeWidth="1.4"
+              />
+            </g>
+            <g
+              className="cursor-grab active:cursor-grabbing"
+              onPointerDown={(e) =>
+                handleEndpointPointerDown('fibonacci', key, 'p2', e)
+              }
+            >
+              <circle cx={x2} cy={y2} r="12" fill="transparent" />
+              <circle
+                cx={x2}
+                cy={y2}
+                r={isSelected ? '4.2' : '3.2'}
+                fill="var(--ra-surface-lowest)"
+                stroke={anchorStroke}
+                strokeWidth="1.4"
+              />
+            </g>
+          </>
+        )}
+        {isPreview && (
+          <>
+            <circle cx={x1} cy={y1} r="3.2" fill={anchorStroke} pointerEvents="none" />
+            <circle cx={x2} cy={y2} r="3.2" fill={anchorStroke} pointerEvents="none" />
+          </>
+        )}
+      </g>
+    );
+  };
 
   const renderRulerGraphic = (
     key: string,
@@ -1055,11 +1282,11 @@ export function ChartView({
           <section className="flex items-start justify-between gap-4">
             <div>
               <p className="font-display tabular-nums text-3xl sm:text-4xl font-bold text-[var(--ra-on-surface)] tracking-tight">
-                {formatPrice(currentAsset.currency, currentAsset.price)}
+                {formatPrice(displayCurrency, displayHeadlinePrice)}
               </p>
               <p className="font-mono tabular-nums text-xs text-[var(--ra-on-surface-variant)] mt-1">
                 {inspectedCandle
-                  ? `${inspectedCandle.label} · F: ${formatPrice(currentAsset.currency, inspectedCandle.close)}${
+                  ? `${inspectedCandle.label} · F: ${formatPrice(displayCurrency, inspectedCandle.close)}${
                       inspectedCandle.volume > 0
                         ? ` · Vol: ${inspectedCandle.volume.toLocaleString('pt-BR')}`
                         : ''
@@ -1076,9 +1303,48 @@ export function ChartView({
                   : 'bg-[var(--ra-loss-container)] text-[var(--ra-on-loss-container)]'
               }`}
             >
-              {formatChange(currentAsset.change)}
+              {formatChange(displayHeadlineChange)}
             </span>
           </section>
+
+          {/* Tesouro Direto Metric Switcher (Bond Value vs Interest Rate) */}
+          {isTesouro && (
+            <section
+              aria-label="Métrica do Tesouro Direto"
+              className="flex items-center justify-between gap-2"
+            >
+              <div
+                role="tablist"
+                aria-label="Alternar valor do título e taxa de juros"
+                className="grid grid-cols-2 w-full sm:w-auto rounded-xl bg-[var(--ra-surface-container)] p-1"
+              >
+                {(
+                  [
+                    { id: 'preco', label: t.tesouroMetricPrice },
+                    { id: 'taxa', label: t.tesouroMetricRate },
+                  ] as { id: TesouroMetric; label: string }[]
+                ).map(({ id, label }) => {
+                  const active = tesouroMetric === id;
+                  return (
+                    <button
+                      key={id}
+                      role="tab"
+                      type="button"
+                      aria-selected={active}
+                      onClick={() => handleTesouroMetricChange(id)}
+                      className={`rounded-lg px-4 py-2 text-xs font-medium whitespace-nowrap transition-colors duration-150 ${
+                        active
+                          ? 'bg-[var(--ra-primary)] text-[var(--ra-on-primary)] shadow-sm'
+                          : 'text-[var(--ra-on-surface-variant)] hover:text-[var(--ra-on-surface)]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           {/* Chart Type, Granularity & Quick Period Selector */}
           <section className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -1194,7 +1460,10 @@ export function ChartView({
                 }`}
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{t.fibonacci}</span>
+                <span>
+                  {t.fibonacci}
+                  {fibs.length > 0 ? ` (${fibs.length})` : ''}
+                </span>
               </button>
 
               <button
@@ -1311,7 +1580,7 @@ export function ChartView({
                   </span>
                 )}
                 <span className="hidden sm:inline-block font-mono text-[11px] font-medium rounded-md bg-[var(--ra-surface-container)] px-2 py-0.5 text-[var(--ra-on-surface-variant)]">
-                  LOG
+                  {useLinearScale ? 'LIN' : 'LOG'}
                 </span>
 
                 <div
@@ -1420,10 +1689,12 @@ export function ChartView({
                 onPointerMove={handleSvgPointerMove}
                 onPointerUp={handleSvgPointerUp}
               >
-                {/* Logarithmic Gridlines */}
+                {/* Price Gridlines */}
                 {[0, 1, 2, 3].map((g) => {
                   const gy = padY + (g / 3) * priceHeight;
-                  const axisVal = Math.exp(logHigh - (g / 3) * logRange);
+                  const axisVal = useLinearScale
+                    ? linHigh - (g / 3) * linRange
+                    : Math.exp(logHigh - (g / 3) * logRange);
                   return (
                     <g key={g} pointerEvents="none">
                       <line
@@ -1444,7 +1715,7 @@ export function ChartView({
                         fontSize="10"
                         fontFamily="JetBrains Mono, monospace"
                       >
-                        {formatAxisPrice(currentAsset.currency, axisVal)}
+                        {formatAxisPrice(displayCurrency, axisVal)}
                       </text>
                     </g>
                   );
@@ -1541,36 +1812,23 @@ export function ChartView({
                   </g>
                 )}
 
-                {/* Fibonacci Retracement Overlay */}
+                {/* Multiple Fibonacci Retracements (Always visible and editable) */}
+                {fibs.map((fb) =>
+                  renderFibGraphic(
+                    fb.id,
+                    fb.p1,
+                    fb.p2,
+                    false,
+                    selectedDrawing?.kind === 'fibonacci' &&
+                      selectedDrawing.id === fb.id
+                  )
+                )}
+
+                {/* Live Fibonacci Creation Preview */}
                 {chartState.activeTool === 'fibonacci' &&
-                  fibLevels.map((f) => {
-                    const val = fibHigh - f.pct * fibRange;
-                    const fy = yOf(val);
-                    return (
-                      <g key={f.label} pointerEvents="none">
-                        <line
-                          x1={padX}
-                          y1={fy}
-                          x2={plotRight}
-                          y2={fy}
-                          stroke={f.color}
-                          strokeWidth="1"
-                          strokeDasharray="4 3"
-                          opacity="0.75"
-                        />
-                        <text
-                          x={plotRight - 2}
-                          y={fy - 3}
-                          textAnchor="end"
-                          fill={f.color}
-                          fontSize="9"
-                          fontFamily="JetBrains Mono, monospace"
-                        >
-                          {f.label}
-                        </text>
-                      </g>
-                    );
-                  })}
+                  draftStart &&
+                  liveCursor &&
+                  renderFibGraphic('draft-fib', draftStart, liveCursor, true, true)}
 
                 {/* Multiple Rulers (Always visible and editable) */}
                 {rulers.map((r) =>
@@ -1612,19 +1870,6 @@ export function ChartView({
                     true,
                     true
                   )}
-
-                {/* Pending first Fibonacci anchor highlight */}
-                {pendingFibIdx !== null && series[pendingFibIdx] && (
-                  <circle
-                    cx={xOf(pendingFibIdx)}
-                    cy={yOf(series[pendingFibIdx].close)}
-                    r="5"
-                    fill="var(--ra-secondary)"
-                    stroke="var(--ra-surface-lowest)"
-                    strokeWidth="2"
-                    pointerEvents="none"
-                  />
-                )}
 
                 {/* Full Horizontal & Vertical Crosshair */}
                 {hoveredIdx !== null &&
@@ -1687,7 +1932,7 @@ export function ChartView({
                           fontWeight="600"
                           fontFamily="JetBrains Mono, monospace"
                         >
-                          {formatAxisPrice(currentAsset.currency, cursorPrice)}
+                          {formatAxisPrice(displayCurrency, cursorPrice)}
                         </text>
                       </g>
                     );
@@ -1714,7 +1959,7 @@ export function ChartView({
               </span>
               <span className="font-mono tabular-nums text-sm font-medium text-[var(--ra-on-surface)]">
                 {formatPrice(
-                  currentAsset.currency,
+                  displayCurrency,
                   (inspectedCandle ?? lastCandle).open
                 )}
               </span>
@@ -1725,7 +1970,7 @@ export function ChartView({
               </span>
               <span className="font-mono tabular-nums text-sm font-medium text-[var(--ra-on-surface)]">
                 {formatPrice(
-                  currentAsset.currency,
+                  displayCurrency,
                   (inspectedCandle ?? lastCandle).close
                 )}
               </span>
@@ -1736,7 +1981,7 @@ export function ChartView({
               </span>
               <span className="font-mono tabular-nums text-sm font-medium text-[var(--ra-gain)]">
                 {formatPrice(
-                  currentAsset.currency,
+                  displayCurrency,
                   inspectedCandle
                     ? inspectedCandle.high
                     : Math.max(...series.map((c) => c.high))
@@ -1749,7 +1994,7 @@ export function ChartView({
               </span>
               <span className="font-mono tabular-nums text-sm font-medium text-[var(--ra-loss)]">
                 {formatPrice(
-                  currentAsset.currency,
+                  displayCurrency,
                   inspectedCandle
                     ? inspectedCandle.low
                     : Math.min(...series.map((c) => c.low))

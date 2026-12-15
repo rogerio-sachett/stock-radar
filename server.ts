@@ -7,6 +7,7 @@ import type {
   AssetCategory,
   CandlePoint,
   ChartPeriod,
+  TesouroMetric,
   Timeframe,
 } from './src/types.ts';
 import {
@@ -241,23 +242,30 @@ async function fetchTesouroRows(): Promise<TesouroRow[]> {
 async function getTesouroSeriesBestEffort(
   spec: TesouroSpec,
   timeframe: Timeframe,
-  period: ChartPeriod = '6m'
+  period: ChartPeriod = '6m',
+  metric: TesouroMetric = 'preco'
 ) {
   const cachedFull = getCached<TesouroRow[]>('tesouro:csv');
   if (cachedFull) {
-    return buildTesouroSeries(cachedFull, spec, timeframe, period);
+    return buildTesouroSeries(cachedFull, spec, timeframe, period, metric);
   }
 
   if (period !== '5y' && period !== 'max') {
     const recentRows = await fetchTesouroRecentRows();
-    const recentSeries = buildTesouroSeries(recentRows, spec, timeframe, period);
+    const recentSeries = buildTesouroSeries(
+      recentRows,
+      spec,
+      timeframe,
+      period,
+      metric
+    );
     if (recentSeries && recentSeries.candles.length > 0) {
       return recentSeries;
     }
   }
 
   const fullRows = await fetchTesouroRows();
-  return buildTesouroSeries(fullRows, spec, timeframe, period);
+  return buildTesouroSeries(fullRows, spec, timeframe, period, metric);
 }
 
 async function fetchBcbCdiRows(): Promise<Array<{ data: string; valor: string }>> {
@@ -652,6 +660,9 @@ async function startServer() {
     }
     const timeframe: Timeframe = tfParam;
     const period: ChartPeriod = periodParam;
+    const metricParam =
+      typeof req.query.metric === 'string' ? req.query.metric.trim() : 'preco';
+    const metric: TesouroMetric = metricParam === 'taxa' ? 'taxa' : 'preco';
 
     res.setHeader('Cache-Control', 'no-store');
 
@@ -666,7 +677,8 @@ async function startServer() {
         const series = await getTesouroSeriesBestEffort(
           tesouroSpec,
           timeframe,
-          period
+          period,
+          metric
         );
         if (!series || series.candles.length === 0) {
           res.status(404).json({ error: 'No Tesouro Direto history available' });
@@ -676,6 +688,7 @@ async function startServer() {
           symbol: ticker,
           timeframe,
           period,
+          metric,
           candles: series.candles,
           price: series.price,
           change: series.change,

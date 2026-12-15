@@ -3,6 +3,7 @@ import type {
   CandlePoint,
   CatalogItem,
   ChartPeriod,
+  TesouroMetric,
   Timeframe,
 } from '../types';
 
@@ -390,6 +391,8 @@ export interface TesouroRow {
   vencimento: string;
   dataBase: string;
   ts: number;
+  taxaCompra: number;
+  taxaVenda: number;
   puCompra: number;
   puVenda: number;
   puBase: number;
@@ -411,12 +414,24 @@ export function indexTesouroCsv(csvText: string): TesouroRow[] {
     const ts = parseBrDate(dataBase);
     if (!ts) continue;
 
+    const taxaCompra = parseBrNum(parts[3]);
+    const taxaVenda = parseBrNum(parts[4]);
     const puCompra = parseBrNum(parts[5]);
     const puVenda = parseBrNum(parts[6]);
     const puBase = parseBrNum(parts[7]) || puVenda || puCompra;
     if (puBase <= 0) continue;
 
-    rows.push({ tipo, vencimento, dataBase, ts, puCompra, puVenda, puBase });
+    rows.push({
+      tipo,
+      vencimento,
+      dataBase,
+      ts,
+      taxaCompra,
+      taxaVenda,
+      puCompra,
+      puVenda,
+      puBase,
+    });
   }
   return rows;
 }
@@ -495,7 +510,8 @@ export function buildTesouroSeries(
   allRows: TesouroRow[],
   spec: TesouroSpec,
   timeframe: Timeframe,
-  period: ChartPeriod = '6m'
+  period: ChartPeriod = '6m',
+  metric: TesouroMetric = 'preco'
 ): {
   candles: CandlePoint[];
   price: number;
@@ -524,11 +540,30 @@ export function buildTesouroSeries(
     }
   }
 
+  const isRate = metric === 'taxa';
+  const mainVal = (r: TesouroRow) =>
+    isRate
+      ? r.taxaCompra !== 0 || r.taxaVenda === 0
+        ? r.taxaCompra
+        : r.taxaVenda
+      : r.puBase;
+  const highVal = (r: TesouroRow, base: number) =>
+    isRate
+      ? Math.max(base, r.taxaVenda || base, r.taxaCompra || base)
+      : r.puCompra || base;
+  const lowVal = (r: TesouroRow, base: number) =>
+    isRate
+      ? Math.min(base, r.taxaCompra || base, r.taxaVenda || base)
+      : r.puVenda || base;
+  const fmt = (v: number) => (isRate ? +v.toFixed(2) : roundPrice(v));
+
   const dailyLatest = deduped[deduped.length - 1];
   const dailyPrev = deduped.length >= 2 ? deduped[deduped.length - 2] : dailyLatest;
+  const latestVal = mainVal(dailyLatest);
+  const prevVal = mainVal(dailyPrev);
   const change =
-    dailyPrev.puBase > 0
-      ? +(((dailyLatest.puBase - dailyPrev.puBase) / dailyPrev.puBase) * 100).toFixed(2)
+    prevVal > 0
+      ? +(((latestVal - prevVal) / prevVal) * 100).toFixed(2)
       : 0;
 
   const dailyLimit =
@@ -538,11 +573,11 @@ export function buildTesouroSeries(
   if (timeframe === 'diario') {
     const slice = deduped.slice(-dailyLimit);
     candles = slice.map((r, idx) => {
-      const prevPu = idx > 0 ? slice[idx - 1].puBase : r.puBase;
-      const close = roundPrice(r.puBase);
-      const open = roundPrice(prevPu);
-      const high = roundPrice(Math.max(open, close, r.puCompra || close));
-      const low = roundPrice(Math.min(open, close, r.puVenda || close));
+      const prev = idx > 0 ? mainVal(slice[idx - 1]) : mainVal(r);
+      const close = fmt(mainVal(r));
+      const open = fmt(prev);
+      const high = fmt(Math.max(open, close, highVal(r, close)));
+      const low = fmt(Math.min(open, close, lowVal(r, close)));
       return {
         open,
         high,
@@ -565,15 +600,24 @@ export function buildTesouroSeries(
     candles = grouped.map((items, idx) => {
       const first = items[0];
       const last = items[items.length - 1];
-      const prevLast = idx > 0 ? grouped[idx - 1][grouped[idx - 1].length - 1].puBase : first.puBase;
-      const open = roundPrice(prevLast);
-      const close = roundPrice(last.puBase);
-      const allHighs = items.map((x) => Math.max(x.puBase, x.puCompra || x.puBase));
-      const allLows = items.map((x) => Math.min(x.puBase, x.puVenda || x.puBase));
+      const prevLast =
+        idx > 0
+          ? mainVal(grouped[idx - 1][grouped[idx - 1].length - 1])
+          : mainVal(first);
+      const open = fmt(prevLast);
+      const close = fmt(mainVal(last));
+      const allHighs = items.map((x) => {
+        const v = mainVal(x);
+        return Math.max(v, highVal(x, v));
+      });
+      const allLows = items.map((x) => {
+        const v = mainVal(x);
+        return Math.min(v, lowVal(x, v));
+      });
       return {
         open,
-        high: roundPrice(Math.max(open, close, ...allHighs)),
-        low: roundPrice(Math.min(open, close, ...allLows)),
+        high: fmt(Math.max(open, close, ...allHighs)),
+        low: fmt(Math.min(open, close, ...allLows)),
         close,
         volume: 0,
         label: formatCandleDate(last.ts, timeframe),
@@ -583,9 +627,9 @@ export function buildTesouroSeries(
 
   return {
     candles,
-    price: roundPrice(dailyLatest.puBase),
+    price: fmt(latestVal),
     change,
-    spark: deduped.slice(-14).map((r) => roundPrice(r.puBase)),
+    spark: deduped.slice(-14).map((r) => fmt(mainVal(r))),
   };
 }
 

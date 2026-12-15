@@ -46,6 +46,7 @@ export type ChartType = 'linha' | 'candle';
 export type Timeframe = 'diario' | 'semanal' | 'mensal';
 export type ChartPeriod = '6m' | '1y' | '5y' | 'max';
 export type ChartTool = 'fibonacci' | 'regua' | 'tendencia' | null;
+export type TesouroMetric = 'preco' | 'taxa';
 
 export interface DrawingPoint {
   offsetFromEnd: number;
@@ -67,9 +68,11 @@ export interface ChartState {
   activeTool: ChartTool;
   showVolume: boolean;
   visibleCount: number;
+  tesouroMetric?: TesouroMetric;
   trendsByTicker: Record<string, ChartDrawing[]>;
   rulersByTicker: Record<string, ChartDrawing[]>;
-  fibByTicker: Record<string, [number, number]>;
+  fibsByTicker: Record<string, ChartDrawing[]>;
+  fibByTicker?: Record<string, [number, number]>;
   trendByTicker?: Record<string, [number, number]>;
   rulerByTicker?: Record<string, [number, number]>;
 }

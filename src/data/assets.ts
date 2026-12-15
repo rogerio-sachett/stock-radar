@@ -133,15 +133,16 @@ export const DEFAULT_WATCHLISTS: Watchlist[] = [
 ];
 
 export const DEFAULT_CHART_STATE: ChartState = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   currentTicker: 'PETR4',
   chartType: 'candle',
   timeframe: 'diario',
   period: '6m',
-  activeTool: 'fibonacci',
+  activeTool: null,
   showVolume: true,
   visibleCount: 130,
+  tesouroMetric: 'preco',
   trendsByTicker: {},
   rulersByTicker: {},
-  fibByTicker: {},
+  fibsByTicker: {},
 };

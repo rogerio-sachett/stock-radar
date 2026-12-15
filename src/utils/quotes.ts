@@ -5,6 +5,7 @@ import type {
   CandlePoint,
   CatalogItem,
   ChartPeriod,
+  TesouroMetric,
   Timeframe,
 } from '../types';
 import {
@@ -25,9 +26,17 @@ import {
   type TesouroRow,
 } from './marketDataShared';
 
-export function formatPrice(currency: 'R$' | 'US$' | 'pts', val: number): string {
+export function formatPrice(currency: 'R$' | 'US$' | 'pts' | '%', val: number): string {
   if (currency === 'pts') {
     return val.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' pts';
+  }
+  if (currency === '%') {
+    return (
+      val.toLocaleString('pt-BR', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }) + '% a.a.'
+    );
   }
   return (
     currency +
@@ -39,11 +48,19 @@ export function formatPrice(currency: 'R$' | 'US$' | 'pts', val: number): string
   );
 }
 
-export function formatAxisPrice(currency: 'R$' | 'US$' | 'pts', val: number): string {
+export function formatAxisPrice(currency: 'R$' | 'US$' | 'pts' | '%', val: number): string {
   if (currency === 'pts') {
     return val >= 100
       ? Math.round(val).toLocaleString('pt-BR')
       : val.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  if (currency === '%') {
+    return (
+      val.toLocaleString('pt-BR', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }) + '%'
+    );
   }
   if (val >= 1000) return Math.round(val).toLocaleString('pt-BR');
   return val.toLocaleString('pt-BR', {
@@ -191,9 +208,10 @@ const clientHistoryCache = new Map<string, HistoryCacheEntry>();
 export function getCachedHistoricalSeries(
   ticker: string,
   timeframe: Timeframe,
-  period: ChartPeriod = '6m'
+  period: ChartPeriod = '6m',
+  metric: TesouroMetric = 'preco'
 ): HistoricalSeriesResult | null {
-  const key = `${ticker}:${timeframe}:${period}`;
+  const key = `${ticker}:${timeframe}:${period}:${metric}`;
   const entry = clientHistoryCache.get(key);
   if (!entry) return null;
   if (Date.now() > entry.expiresAt) {
@@ -206,13 +224,14 @@ export function getCachedHistoricalSeries(
 async function fetchNativeHistoricalSeries(
   asset: AssetItem,
   timeframe: Timeframe,
-  period: ChartPeriod
+  period: ChartPeriod,
+  metric: TesouroMetric = 'preco'
 ): Promise<HistoricalSeriesResult | null> {
   const tesouroSpec = resolveTesouroSpec(asset.ticker);
   if (tesouroSpec || asset.category === 'Tesouro Direto') {
     if (!tesouroSpec) return null;
     const rows = await getNativeTesouroRows();
-    const parsed = buildTesouroSeries(rows, tesouroSpec, timeframe, period);
+    const parsed = buildTesouroSeries(rows, tesouroSpec, timeframe, period, metric);
     if (!parsed || parsed.candles.length === 0) return null;
     return {
       candles: parsed.candles,
@@ -276,11 +295,12 @@ export async function fetchHistoricalSeries(
   asset: AssetItem,
   timeframe: Timeframe,
   period: ChartPeriod = '6m',
-  forceRefresh = false
+  forceRefresh = false,
+  metric: TesouroMetric = 'preco'
 ): Promise<HistoricalSeriesResult> {
-  const key = `${asset.ticker}:${timeframe}:${period}`;
+  const key = `${asset.ticker}:${timeframe}:${period}:${metric}`;
   if (!forceRefresh) {
-    const cached = getCachedHistoricalSeries(asset.ticker, timeframe, period);
+    const cached = getCachedHistoricalSeries(asset.ticker, timeframe, period, metric);
     if (cached) return cached;
   }
 
@@ -289,7 +309,8 @@ export async function fetchHistoricalSeries(
       const nativeResult = await fetchNativeHistoricalSeries(
         asset,
         timeframe,
-        period
+        period,
+        metric
       );
       if (nativeResult && nativeResult.candles.length > 0) {
         clientHistoryCache.set(key, {
@@ -305,7 +326,7 @@ export async function fetchHistoricalSeries(
         asset.category
       )}&timeframe=${encodeURIComponent(timeframe)}&period=${encodeURIComponent(
         period
-      )}`;
+      )}&metric=${encodeURIComponent(metric)}`;
       const res = await fetchWithTimeout(url, 22_000);
       if (res.ok) {
         const json = (await res.json()) as {
@@ -319,7 +340,7 @@ export async function fetchHistoricalSeries(
           const result: HistoricalSeriesResult = {
             candles: json.candles,
             price:
-              typeof json.price === 'number' && json.price > 0
+              typeof json.price === 'number' && Number.isFinite(json.price)
                 ? json.price
                 : json.candles[json.candles.length - 1].close,
             change: typeof json.change === 'number' ? json.change : null,
