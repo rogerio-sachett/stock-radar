@@ -85,25 +85,12 @@ jobs:
               CODE_SIGN_STYLE=Manual \
               archive
 
-            cat > build/ExportOptions.plist <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>method</key>
-  <string>release-testing</string>
-  <key>teamID</key>
-  <string>${APPLE_TEAM_ID}</string>
-  <key>signingStyle</key>
-  <string>manual</string>
-  <key>provisioningProfiles</key>
-  <dict>
-    <key>br.com.radarativos.app</key>
-    <string>${PROFILE_NAME}</string>
-  </dict>
-</dict>
-</plist>
-EOF
+            rm -f build/ExportOptions.plist
+            /usr/libexec/PlistBuddy -c "Add :method string release-testing" build/ExportOptions.plist
+            /usr/libexec/PlistBuddy -c "Add :teamID string ${APPLE_TEAM_ID}" build/ExportOptions.plist
+            /usr/libexec/PlistBuddy -c "Add :signingStyle string manual" build/ExportOptions.plist
+            /usr/libexec/PlistBuddy -c "Add :provisioningProfiles dict" build/ExportOptions.plist
+            /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:br.com.radarativos.app string ${PROFILE_NAME}" build/ExportOptions.plist
 
             xcodebuild -exportArchive \
               -archivePath build/RadarAtivos.xcarchive \
