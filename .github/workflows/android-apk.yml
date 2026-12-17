@@ -76,7 +76,11 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          APP_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
+          APP_VERSION_NAME="1.1.${GITHUB_RUN_NUMBER}"
+          ./gradlew assembleRelease --no-daemon \
+            -PRADARATIVOS_VERSION_CODE="$APP_VERSION_CODE" \
+            -PRADARATIVOS_VERSION_NAME="$APP_VERSION_NAME"
           cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/RadarAtivos.apk
 
       - name: Upload RadarAtivos APK

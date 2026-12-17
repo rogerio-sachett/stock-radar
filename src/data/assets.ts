@@ -9,6 +9,7 @@ export const STORAGE_KEYS = {
   activeCategory: 'radarativos_active_cat',
   expanded: 'radarativos_expanded',
   chartState: 'radarativos_chart_state',
+  appVersion: 'radarativos_app_version',
 } as const;
 
 export const MARKET_CATEGORIES: AssetCategory[] = [
@@ -20,6 +21,7 @@ export const MARKET_CATEGORIES: AssetCategory[] = [
   'Tesouro Direto',
   'Futuros BMF',
   'Commodities USA',
+  'Forex',
 ];
 
 export const SOURCE_MAP: Record<AssetCategory, string> = {
@@ -31,6 +33,7 @@ export const SOURCE_MAP: Record<AssetCategory, string> = {
   'Tesouro Direto': 'Tesouro Transparente',
   'Futuros BMF': 'Yahoo Finance / BCB',
   'Commodities USA': 'Yahoo Finance',
+  Forex: 'Yahoo Finance (FX)',
 };
 
 export const SOURCE_BANNERS: Record<'pt' | 'en', Record<AssetCategory, string>> = {
@@ -43,6 +46,7 @@ export const SOURCE_BANNERS: Record<'pt' | 'en', Record<AssetCategory, string>> 
     'Tesouro Direto': 'Fonte ativa: Tesouro Transparente (Dados Abertos)',
     'Futuros BMF': 'Fonte ativa: Yahoo Finance (^BVSP / BRL=X) & BCB CDI',
     'Commodities USA': 'Fonte ativa: Yahoo Finance (COMEX / NYMEX / CBOT)',
+    Forex: 'Fonte ativa: Yahoo Finance (Pares de moedas =X & DXY)',
   },
   en: {
     B3: 'Active source: Yahoo Finance (.SA B3 live & historical)',
@@ -53,6 +57,7 @@ export const SOURCE_BANNERS: Record<'pt' | 'en', Record<AssetCategory, string>> 
     'Tesouro Direto': 'Active source: Tesouro Transparente (Open Data)',
     'Futuros BMF': 'Active source: Yahoo Finance (^BVSP / BRL=X) & BCB CDI',
     'Commodities USA': 'Active source: Yahoo Finance (COMEX / NYMEX / CBOT)',
+    Forex: 'Active source: Yahoo Finance (Currency pairs =X & DXY)',
   },
 };
 
@@ -108,6 +113,16 @@ export const CATALOG_ITEMS: CatalogItem[] = [
   { ticker: 'GC=F', name: 'Ouro Futuros (COMEX)', category: 'Commodities USA', source: 'Yahoo Finance', currency: 'US$', defaultPrice: 2675.40, defaultChange: 0.65 },
   { ticker: 'CL=F', name: 'Petróleo WTI (NYMEX)', category: 'Commodities USA', source: 'Yahoo Finance', currency: 'US$', defaultPrice: 71.28, defaultChange: -1.12 },
   { ticker: 'ZC=F', name: 'Milho Futuros (CBOT)', category: 'Commodities USA', source: 'Yahoo Finance', currency: 'US$', defaultPrice: 446.25, defaultChange: 0.38 },
+  { ticker: 'USDBRL', name: 'Dólar Americano / Real Brasileiro', category: 'Forex', source: 'Yahoo Finance (FX)', currency: 'FX', defaultPrice: 5.6699, defaultChange: -0.24 },
+  { ticker: 'EURBRL', name: 'Euro / Real Brasileiro', category: 'Forex', source: 'Yahoo Finance (FX)', currency: 'FX', defaultPrice: 6.0825, defaultChange: -0.18 },
+  { ticker: 'GBPBRL', name: 'Libra Esterlina / Real Brasileiro', category: 'Forex', source: 'Yahoo Finance (FX)', currency: 'FX', defaultPrice: 7.2140, defaultChange: 0.12 },
+  { ticker: 'EURUSD', name: 'Euro / Dólar Americano', category: 'Forex', source: 'Yahoo Finance (FX)', currency: 'FX', defaultPrice: 1.0727, defaultChange: 0.15 },
+  { ticker: 'GBPUSD', name: 'Libra Esterlina / Dólar Americano', category: 'Forex', source: 'Yahoo Finance (FX)', currency: 'FX', defaultPrice: 1.2718, defaultChange: 0.22 },
+  { ticker: 'USDJPY', name: 'Dólar Americano / Iene Japonês', category: 'Forex', source: 'Yahoo Finance (FX)', currency: 'FX', defaultPrice: 153.42, defaultChange: -0.31 },
+  { ticker: 'USDCHF', name: 'Dólar Americano / Franco Suíço', category: 'Forex', source: 'Yahoo Finance (FX)', currency: 'FX', defaultPrice: 0.8935, defaultChange: 0.08 },
+  { ticker: 'AUDUSD', name: 'Dólar Australiano / Dólar Americano', category: 'Forex', source: 'Yahoo Finance (FX)', currency: 'FX', defaultPrice: 0.6382, defaultChange: -0.14 },
+  { ticker: 'USDCAD', name: 'Dólar Americano / Dólar Canadense', category: 'Forex', source: 'Yahoo Finance (FX)', currency: 'FX', defaultPrice: 1.4215, defaultChange: 0.19 },
+  { ticker: 'DXY', name: 'Índice Dólar Americano (ICE)', category: 'Forex', source: 'Yahoo Finance (FX)', currency: 'pts', defaultPrice: 106.85, defaultChange: 0.11 },
 ];
 
 export const DEFAULT_WATCHLISTS: Watchlist[] = [

@@ -1,14 +1,27 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Check, Menu, Plus, Search } from 'lucide-react';
-import { CATALOG_ITEMS, MARKET_CATEGORIES, SOURCE_BANNERS } from '../data/assets';
-import { getT } from '../i18n/translations';
-import { AssetCategory, AssetItem, CatalogItem, LangMode, ThemeMode } from '../types';
-import { searchMarketAssets } from '../utils/quotes';
+import { ArrowLeft, Check, Menu, Plus, Search, X } from 'lucide-react';
 import {
+  CATALOG_ITEMS,
+  MARKET_CATEGORIES,
+  SOURCE_BANNERS,
+} from '../data/assets';
+import { getT } from '../i18n/translations';
+import {
+  AssetCategory,
+  AssetItem,
+  CatalogItem,
+  CategoryFilter,
+  LangMode,
+  ThemeMode,
+} from '../types';
+import {
+  isForexTicker,
   isTesouroQuery,
+  resolveTesouroSpec,
   searchTesouroCatalog,
   TESOURO_CATALOG_SEED,
 } from '../utils/marketDataShared';
+import { getCategoryShortLabel, searchMarketAssets } from '../utils/quotes';
 import { MenuPanel } from './MenuPanel';
 
 interface CatalogViewProps {
@@ -24,6 +37,16 @@ interface CatalogViewProps {
   onAddCustomAsset: (ticker: string, category: AssetCategory, name: string) => void;
 }
 
+function inferCategoryFromQuery(ticker: string): AssetCategory {
+  if (resolveTesouroSpec(ticker)) return 'Tesouro Direto';
+  if (isForexTicker(ticker)) return 'Forex';
+  if (ticker.endsWith('.L')) return 'ETFs Irlandeses';
+  if (ticker.endsWith('=F')) return 'Commodities USA';
+  if (/^[A-Z]{4}(3|4|5|6)$/.test(ticker)) return 'B3';
+  if (/^[A-Z]{4}11$/.test(ticker)) return 'ETFs';
+  return 'USA';
+}
+
 export function CatalogView({
   assets,
   theme,
@@ -36,14 +59,29 @@ export function CatalogView({
   onToggleCatalogAsset,
   onAddCustomAsset,
 }: CatalogViewProps) {
-  const [selectedCat, setSelectedCat] = useState<AssetCategory>('B3');
+  const [selectedCat, setSelectedCat] = useState<CategoryFilter>('Todos');
   const [query, setQuery] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [remoteResults, setRemoteResults] = useState<CatalogItem[]>([]);
   const [isSearchingMarket, setIsSearchingMarket] = useState(false);
+  const [customCategory, setCustomCategory] = useState<AssetCategory>('B3');
 
   const t = getT(lang);
-  const addedTickers = useMemo(() => new Set(assets.map((a) => a.ticker)), [assets]);
+  const addedTickers = useMemo(
+    () => new Set(assets.map((a) => a.ticker)),
+    [assets]
+  );
+
+  const filterTabs: { key: CategoryFilter; label: string }[] = useMemo(
+    () => [
+      { key: 'Todos', label: t.allCat },
+      ...MARKET_CATEGORIES.map((cat) => ({
+        key: cat,
+        label: cat === 'ETFs Irlandeses' ? t.irishShort : cat,
+      })),
+    ],
+    [t.allCat, t.irishShort]
+  );
 
   useEffect(() => {
     const q = query.trim();
@@ -63,13 +101,21 @@ export function CatalogView({
         .finally(() => {
           if (active) setIsSearchingMarket(false);
         });
-    }, 300);
+    }, 280);
 
     return () => {
       active = false;
       clearTimeout(timer);
     };
   }, [query]);
+
+  useEffect(() => {
+    if (selectedCat !== 'Todos') {
+      setCustomCategory(selectedCat);
+    } else if (query.trim().length >= 2) {
+      setCustomCategory(inferCategoryFromQuery(query.trim().toUpperCase()));
+    }
+  }, [selectedCat, query]);
 
   const combinedCatalog = useMemo(() => {
     const byTicker = new Map<string, CatalogItem>();
@@ -95,17 +141,19 @@ export function CatalogView({
       }
     }
     for (const r of remoteResults) {
-      // Prefer live remote price/name metadata when available
       byTicker.set(r.ticker, r);
     }
     return Array.from(byTicker.values());
   }, [assets, remoteResults]);
 
   const filteredCatalog = useMemo(() => {
+    const matchesCat = (item: CatalogItem) =>
+      selectedCat === 'Todos' || item.category === selectedCat;
+
     const q = query.trim();
     if (!q) {
       return combinedCatalog
-        .filter((item) => item.category === selectedCat)
+        .filter(matchesCat)
         .sort((a, b) =>
           a.ticker.localeCompare(b.ticker, undefined, { sensitivity: 'base' })
         );
@@ -117,6 +165,7 @@ export function CatalogView({
 
     // 1. Prioritize live remote search results (Yahoo + Tesouro Transparente)
     for (const r of remoteResults) {
+      if (!matchesCat(r)) continue;
       if (!seen.has(r.ticker)) {
         seen.add(r.ticker);
         results.push(r);
@@ -124,9 +173,14 @@ export function CatalogView({
     }
 
     // 2. Instant local Tesouro smart token matches (handles e.g. "IPCA+ 2023", "RENDA+ 2060")
-    if (selectedCat === 'Tesouro Direto' || isTesouroQuery(q)) {
+    if (
+      selectedCat === 'Todos' ||
+      selectedCat === 'Tesouro Direto' ||
+      isTesouroQuery(q)
+    ) {
       const localTesouro = searchTesouroCatalog(combinedCatalog, q);
       for (const item of localTesouro) {
+        if (!matchesCat(item)) continue;
         if (!seen.has(item.ticker)) {
           seen.add(item.ticker);
           results.push(item);
@@ -134,16 +188,27 @@ export function CatalogView({
       }
     }
 
-    // 3. Direct substring matches across all local items
-    for (const item of combinedCatalog) {
-      if (seen.has(item.ticker)) continue;
-      if (
-        item.ticker.toLowerCase().includes(qLower) ||
-        item.name.toLowerCase().includes(qLower)
-      ) {
-        seen.add(item.ticker);
-        results.push(item);
-      }
+    // 3. Direct substring matches across local catalog items
+    const localDirect = combinedCatalog
+      .filter(
+        (item) =>
+          matchesCat(item) &&
+          !seen.has(item.ticker) &&
+          (item.ticker.toLowerCase().includes(qLower) ||
+            item.name.toLowerCase().includes(qLower))
+      )
+      .sort((a, b) => {
+        const aExact = a.ticker.toLowerCase().startsWith(qLower) ? 0 : 1;
+        const bExact = b.ticker.toLowerCase().startsWith(qLower) ? 0 : 1;
+        if (aExact !== bExact) return aExact - bExact;
+        return a.ticker.localeCompare(b.ticker, undefined, {
+          sensitivity: 'base',
+        });
+      });
+
+    for (const item of localDirect) {
+      seen.add(item.ticker);
+      results.push(item);
     }
 
     return results;
@@ -152,10 +217,11 @@ export function CatalogView({
   const cleanQueryTicker = query.trim().toUpperCase();
 
   return (
-    <div className="min-h-screen bg-[var(--ra-surface)] text-[var(--ra-on-surface)] pb-[calc(6.5rem+env(safe-area-inset-bottom))]">
-      <div className="max-w-5xl mx-auto">
-        {/* Task Flow Header */}
-        <header className="sticky top-0 z-20 bg-[var(--ra-surface)]/95 backdrop-blur-sm border-b border-[var(--ra-outline-variant)] px-4 lg:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
+    <div className="min-h-screen bg-[var(--ra-surface)] text-[var(--ra-on-surface)] pb-[max(2rem,env(safe-area-inset-bottom))]">
+      <div className="max-w-4xl mx-auto">
+        {/* Sticky TradingView-style Search Header */}
+        <header className="sticky top-0 z-20 bg-[var(--ra-surface)]/95 backdrop-blur-sm border-b border-[var(--ra-outline-variant)] px-4 lg:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 flex flex-col gap-3">
+          {/* Top Navigation Row */}
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <button
@@ -167,25 +233,34 @@ export function CatalogView({
                 <ArrowLeft className="w-4 h-4" aria-hidden="true" />
               </button>
               <div className="min-w-0">
-                <h1 className="font-headline text-xl font-semibold text-[var(--ra-on-surface)] truncate">
+                <h1 className="font-headline text-lg font-semibold text-[var(--ra-on-surface)] truncate">
                   {t.cadTitle}
                 </h1>
-                <p className="text-xs text-[var(--ra-on-surface-variant)] truncate">
+                <p className="text-[11px] text-[var(--ra-on-surface-variant)] truncate">
                   {t.cadSub}
                 </p>
               </div>
             </div>
 
-            <button
-              type="button"
-              aria-expanded={menuOpen}
-              aria-controls="hamburger-menu"
-              aria-label="Menu"
-              onClick={() => setMenuOpen((prev) => !prev)}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[var(--ra-surface-low)] text-[var(--ra-on-surface)] hover:bg-[var(--ra-surface-container)] transition-colors shrink-0"
-            >
-              <Menu className="w-4 h-4" aria-hidden="true" />
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={onBack}
+                className="inline-flex h-10 items-center justify-center rounded-xl bg-[var(--ra-primary)] px-4 text-xs font-semibold text-[var(--ra-on-primary)] hover:opacity-95 transition-opacity whitespace-nowrap"
+              >
+                {t.cadDone}
+              </button>
+              <button
+                type="button"
+                aria-expanded={menuOpen}
+                aria-controls="hamburger-menu"
+                aria-label="Menu"
+                onClick={() => setMenuOpen((prev) => !prev)}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[var(--ra-surface-low)] text-[var(--ra-on-surface)] hover:bg-[var(--ra-surface-container)] transition-colors shrink-0"
+              >
+                <Menu className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
           </div>
 
           <MenuPanel
@@ -207,145 +282,174 @@ export function CatalogView({
               setMenuOpen(false);
             }}
           />
-        </header>
 
-        <main className="px-4 lg:px-6 pt-5 flex flex-col gap-5">
-          {/* Search Bar */}
+          {/* Search Input (TradingView style) */}
           <div className="relative">
             <Search
               className="w-4 h-4 text-[var(--ra-on-surface-variant)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             />
             <input
-              type="search"
+              type="text"
+              inputMode="search"
+              enterKeyHint="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t.cadSearch}
-              className="w-full rounded-xl border border-[var(--ra-outline-variant)] bg-[var(--ra-surface-lowest)] pl-10 pr-4 py-3 text-sm text-[var(--ra-on-surface)] placeholder:text-[var(--ra-on-surface-variant)] focus:border-[var(--ra-secondary)] focus:outline-none"
+              className="w-full rounded-xl border border-[var(--ra-outline-variant)] bg-[var(--ra-surface-lowest)] pl-10 pr-10 py-3 text-sm text-[var(--ra-on-surface)] placeholder:text-[var(--ra-on-surface-variant)] focus:border-[var(--ra-secondary)] focus:outline-none"
             />
+            {query.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="Limpar busca"
+                className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--ra-on-surface-variant)] hover:bg-[var(--ra-surface-low)] transition-colors"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            )}
           </div>
 
-          {/* Market & Free Source Category Tabs */}
-          <section className="flex flex-col gap-2">
-            <span className="text-[11px] font-medium text-[var(--ra-on-surface-variant)] tracking-wide">
-              {t.cadSectionMarket}
-            </span>
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              {MARKET_CATEGORIES.map((cat) => {
-                const active = selectedCat === cat;
-                const label = cat === 'ETFs Irlandeses' ? t.irishShort : cat;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setSelectedCat(cat)}
-                    className={`shrink-0 rounded-lg px-3.5 py-2 text-xs font-medium whitespace-nowrap transition-colors duration-150 ${
-                      active
-                        ? 'bg-[var(--ra-secondary)] text-[var(--ra-on-secondary)]'
-                        : 'bg-[var(--ra-surface-low)] border border-[var(--ra-outline-variant)] text-[var(--ra-on-surface-variant)] hover:bg-[var(--ra-surface-container)]'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="text-xs text-[var(--ra-secondary)] font-medium">
+          {/* Asset Class Filter Row (Todos + 9 classes including Forex) */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            {filterTabs.map(({ key, label }) => {
+              const active = selectedCat === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSelectedCat(key)}
+                  className={`shrink-0 inline-flex items-center rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors duration-150 ${
+                    active
+                      ? 'bg-[var(--ra-primary)] text-[var(--ra-on-primary)]'
+                      : 'bg-[var(--ra-surface-container)] text-[var(--ra-on-surface-variant)] hover:text-[var(--ra-on-surface)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+
+          {selectedCat !== 'Todos' && (
+            <p className="text-[11px] text-[var(--ra-secondary)] font-medium truncate">
               {SOURCE_BANNERS[lang][selectedCat]}
             </p>
-          </section>
+          )}
+        </header>
 
-          {/* Catalog Results List */}
-          <section className="flex flex-col gap-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium text-[var(--ra-on-surface-variant)] tracking-wide">
-                {t.cadSectionResults}
+        {/* Results Stream */}
+        <main className="px-4 lg:px-6 pt-3 flex flex-col gap-2">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[11px] font-medium text-[var(--ra-on-surface-variant)] tracking-wide">
+              {t.cadSectionResults} ({filteredCatalog.length})
+            </span>
+            {isSearchingMarket && (
+              <span className="text-[11px] text-[var(--ra-secondary)] font-medium">
+                {t.searchingMarket}
               </span>
-              {isSearchingMarket && (
-                <span className="text-[11px] text-[var(--ra-secondary)] font-medium">
-                  {t.searchingMarket}
-                </span>
-              )}
-            </div>
+            )}
+          </div>
 
-            {filteredCatalog.length === 0 ? (
-              <div className="rounded-2xl border border-[var(--ra-outline-variant)] bg-[var(--ra-surface-lowest)] p-6 text-center flex flex-col items-center gap-3">
-                <p className="text-sm text-[var(--ra-on-surface-variant)]">{t.cadEmpty}</p>
-                {cleanQueryTicker && (
+          {filteredCatalog.length === 0 ? (
+            <div className="rounded-2xl border border-[var(--ra-outline-variant)] bg-[var(--ra-surface-lowest)] p-6 text-center flex flex-col items-center gap-3">
+              <p className="text-sm text-[var(--ra-on-surface-variant)]">
+                {t.cadEmpty}
+              </p>
+              {cleanQueryTicker && (
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {selectedCat === 'Todos' && (
+                    <select
+                      value={customCategory}
+                      onChange={(e) =>
+                        setCustomCategory(e.target.value as AssetCategory)
+                      }
+                      aria-label={t.cadSectionMarket}
+                      className="rounded-xl border border-[var(--ra-outline-variant)] bg-[var(--ra-surface-low)] px-3 py-2.5 text-xs font-medium text-[var(--ra-on-surface)] focus:border-[var(--ra-secondary)] focus:outline-none"
+                    >
+                      {MARKET_CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat === 'ETFs Irlandeses' ? t.irishShort : cat}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
-                      onAddCustomAsset(cleanQueryTicker, selectedCat, cleanQueryTicker);
+                      onAddCustomAsset(
+                        cleanQueryTicker,
+                        customCategory,
+                        cleanQueryTicker
+                      );
                     }}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ra-primary)] px-4 py-2.5 text-xs font-medium text-[var(--ra-on-primary)]"
                   >
                     <Plus className="w-4 h-4" aria-hidden="true" />
                     <span>
-                      {t.cadQuickAdd}: {cleanQueryTicker} ({selectedCat})
+                      {t.cadQuickAdd}: {cleanQueryTicker} ({customCategory})
                     </span>
                   </button>
-                )}
-              </div>
-            ) : (
-              <ul className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                {filteredCatalog.map((item) => {
-                  const added = addedTickers.has(item.ticker);
-                  return (
-                    <li
-                      key={item.ticker}
-                      className="flex items-center justify-between gap-3 rounded-2xl bg-[var(--ra-surface-lowest)] border border-[var(--ra-outline-variant)] px-4 py-3"
+                </div>
+              )}
+            </div>
+          ) : (
+            <ul className="divide-y divide-[var(--ra-outline-variant)] rounded-2xl border border-[var(--ra-outline-variant)] bg-[var(--ra-surface-lowest)] overflow-hidden">
+              {filteredCatalog.map((item) => {
+                const added = addedTickers.has(item.ticker);
+                const catLabel = getCategoryShortLabel(item.category, lang);
+
+                return (
+                  <li key={`${item.ticker}-${item.category}`}>
+                    <button
+                      type="button"
+                      onClick={() => onToggleCatalogAsset(item)}
+                      aria-label={`${added ? t.removeAsset : t.cadAdd} ${item.ticker}`}
+                      className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-[var(--ra-surface-low)] active:bg-[var(--ra-surface-container)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ra-secondary)]"
                     >
-                      <div className="min-w-0 flex flex-col">
+                      {/* Left: Symbol, Category & Name/Source matching DashboardView */}
+                      <div className="min-w-0 flex flex-col flex-1">
                         <div className="flex items-center gap-2">
                           <span className="text-sm font-semibold text-[var(--ra-on-surface)]">
                             {item.ticker}
                           </span>
-                          <span className="text-[11px] text-[var(--ra-on-surface-variant)] truncate">
-                            · {item.source}
+                          <span className="text-[11px] font-medium text-[var(--ra-on-surface-variant)]">
+                            · {catLabel}
                           </span>
                         </div>
                         <span className="text-xs text-[var(--ra-on-surface-variant)] truncate">
-                          {item.name}
+                          {item.name} · {item.source}
                         </span>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => onToggleCatalogAsset(item)}
-                        className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium whitespace-nowrap transition-colors duration-150 ${
+                      {/* Right: Dashboard-style Add / In-list Action Control */}
+                      <span
+                        className={`shrink-0 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
                           added
                             ? 'bg-[var(--ra-gain-container)] text-[var(--ra-on-gain-container)]'
-                            : 'bg-[var(--ra-surface-container)] text-[var(--ra-on-surface)] hover:bg-[var(--ra-secondary)] hover:text-[var(--ra-on-secondary)]'
+                            : 'border border-[var(--ra-outline-variant)] bg-[var(--ra-surface-low)] text-[var(--ra-on-surface)] hover:bg-[var(--ra-surface-container)]'
                         }`}
                       >
                         {added ? (
-                          <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                          <>
+                            <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>{t.cadAdded}</span>
+                          </>
                         ) : (
-                          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                          <>
+                            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>{t.cadAdd}</span>
+                          </>
                         )}
-                        <span>{added ? t.cadAdded : t.cadAdd}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </main>
-      </div>
-
-      {/* Bottom Action Bar */}
-      <div className="fixed bottom-0 left-0 right-0 z-20 bg-[var(--ra-surface)]/95 backdrop-blur-sm border-t border-[var(--ra-outline-variant)] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <div className="max-w-5xl mx-auto flex justify-end">
-          <button
-            type="button"
-            onClick={onBack}
-            className="w-full md:w-auto md:px-8 inline-flex items-center justify-center rounded-xl bg-[var(--ra-primary)] py-3 text-[var(--ra-on-primary)] text-sm font-medium hover:opacity-95 transition-opacity"
-          >
-            {t.cadDone}
-          </button>
-        </div>
       </div>
     </div>
   );

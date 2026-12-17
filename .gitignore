@@ -9,3 +9,8 @@ coverage/
 *.jks
 *.keystore
 android/release-keystore.jks
+ios/App/Pods/
+ios/App/build/
+ios/App/Payload/
+*.ipa
+

@@ -143,6 +143,21 @@ export function resolveTesouroSpec(ticker: string): TesouroSpec | null {
   return null;
 }
 
+const CURRENCY_PAIR_RE =
+  /^(EUR|USD|GBP|JPY|CHF|AUD|CAD|NZD|BRL|CNY|MXN|ARS|CLP|TRY|ZAR|SEK|NOK){2}$/;
+
+export function isForexTicker(
+  ticker: string,
+  category?: AssetCategory | string
+): boolean {
+  const upper = ticker.trim().toUpperCase();
+  if (category === 'Forex') return true;
+  if (upper === 'DXY' || upper === 'DX-Y.NYB' || upper.endsWith('=X')) {
+    return true;
+  }
+  return CURRENCY_PAIR_RE.test(upper);
+}
+
 export function resolveYahooSymbol(
   ticker: string,
   category?: AssetCategory | string
@@ -151,11 +166,20 @@ export function resolveYahooSymbol(
 
   if (upper === 'WINFUT') return '^BVSP';
   if (upper === 'WDOFUT') return 'BRL=X';
+  if (upper === 'DXY') return 'DX-Y.NYB';
   if (upper === 'DI1FUT') return null; // Handled by BCB SGS 4389
   if (resolveTesouroSpec(upper)) return null; // Handled by Tesouro Transparente
 
   if (category === 'Crypto' || COINGECKO_ID_MAP[upper]) {
     return `${upper}-USD`;
+  }
+
+  if (upper.endsWith('=X')) {
+    return upper;
+  }
+
+  if (category === 'Forex' || CURRENCY_PAIR_RE.test(upper)) {
+    return `${upper}=X`;
   }
 
   if (upper.includes('.') || upper.includes('=') || upper.startsWith('^')) {
@@ -183,8 +207,9 @@ export function formatCandleDate(ms: number, timeframe: Timeframe): string {
   return `${mm}/${yy}`;
 }
 
-function roundPrice(val: number): number {
+function roundPrice(val: number, isFx = false): number {
   if (!Number.isFinite(val)) return 0;
+  if (isFx && val < 20) return +val.toFixed(4);
   if (val >= 100) return +val.toFixed(2);
   if (val >= 1) return +val.toFixed(2);
   return +val.toFixed(4);
@@ -192,7 +217,8 @@ function roundPrice(val: number): number {
 
 export function parseYahooChartPayload(
   payload: unknown,
-  timeframe: Timeframe
+  timeframe: Timeframe,
+  isFx = false
 ): {
   candles: CandlePoint[];
   price: number;
@@ -256,10 +282,10 @@ export function parseYahooChartPayload(
         : 0;
 
     candles.push({
-      open: roundPrice(openRaw),
-      high: roundPrice(Math.max(highRaw, openRaw, closeRaw)),
-      low: roundPrice(Math.min(lowRaw, openRaw, closeRaw)),
-      close: roundPrice(closeRaw),
+      open: roundPrice(openRaw, isFx),
+      high: roundPrice(Math.max(highRaw, openRaw, closeRaw), isFx),
+      low: roundPrice(Math.min(lowRaw, openRaw, closeRaw), isFx),
+      close: roundPrice(closeRaw, isFx),
       volume: volRaw,
       label: formatCandleDate(timestamps[i] * 1000, timeframe),
     });
@@ -273,7 +299,7 @@ export function parseYahooChartPayload(
     typeof meta?.regularMarketPrice === 'number' &&
     Number.isFinite(meta.regularMarketPrice) &&
     meta.regularMarketPrice > 0
-      ? roundPrice(meta.regularMarketPrice)
+      ? roundPrice(meta.regularMarketPrice, isFx)
       : latestCandleClose;
 
   let change: number | null = null;
@@ -462,15 +488,38 @@ export function parseYahooSearchQuotes(payload: unknown): CatalogItem[] {
     const rawSym = q.symbol?.trim().toUpperCase();
     if (!rawSym || rawSym.length > 20) continue;
     const type = (q.quoteType || '').toUpperCase();
-    if (!['EQUITY', 'ETF', 'CRYPTOCURRENCY', 'FUTURE', 'INDEX'].includes(type)) {
+    if (
+      !['EQUITY', 'ETF', 'CRYPTOCURRENCY', 'FUTURE', 'INDEX', 'CURRENCY'].includes(
+        type
+      )
+    ) {
       continue;
     }
 
     let category: AssetCategory = 'USA';
     let ticker = rawSym;
-    let currency: 'R$' | 'US$' | 'pts' = 'US$';
+    let currency: 'R$' | 'US$' | 'pts' | 'FX' = 'US$';
+    let defaultName = q.shortname || q.longname || rawSym;
 
-    if (rawSym.endsWith('.SA') || q.exchange === 'SAO') {
+    if (
+      type === 'CURRENCY' ||
+      rawSym.endsWith('=X') ||
+      rawSym === 'DX-Y.NYB'
+    ) {
+      category = 'Forex';
+      if (rawSym === 'BRL=X') {
+        ticker = 'USDBRL';
+        defaultName = q.shortname || q.longname || 'USD / BRL';
+        currency = 'FX';
+      } else if (rawSym === 'DX-Y.NYB') {
+        ticker = 'DXY';
+        defaultName = q.shortname || q.longname || 'US Dollar Index';
+        currency = 'pts';
+      } else {
+        ticker = rawSym.replace(/=X$/, '');
+        currency = 'FX';
+      }
+    } else if (rawSym.endsWith('.SA') || q.exchange === 'SAO') {
       ticker = rawSym.replace(/\.SA$/, '');
       category = /^[A-Z]{4}11$/.test(ticker) && type === 'ETF' ? 'ETFs' : 'B3';
       currency = 'R$';
@@ -494,9 +543,14 @@ export function parseYahooSearchQuotes(payload: unknown): CatalogItem[] {
 
     items.push({
       ticker,
-      name: q.shortname || q.longname || ticker,
+      name: defaultName || ticker,
       category,
-      source: category === 'Crypto' ? 'CoinGecko' : 'Yahoo Finance',
+      source:
+        category === 'Crypto'
+          ? 'CoinGecko'
+          : category === 'Forex'
+            ? 'Yahoo Finance (FX)'
+            : 'Yahoo Finance',
       defaultPrice: 0,
       defaultChange: 0,
       currency,

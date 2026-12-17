@@ -10,7 +10,8 @@ export type AssetCategory =
   | 'Crypto'
   | 'Tesouro Direto'
   | 'Futuros BMF'
-  | 'Commodities USA';
+  | 'Commodities USA'
+  | 'Forex';
 
 export type CategoryFilter = 'Todos' | AssetCategory;
 
@@ -19,7 +20,7 @@ export interface AssetItem {
   name: string;
   category: AssetCategory;
   source: string;
-  currency: 'R$' | 'US$' | 'pts';
+  currency: 'R$' | 'US$' | 'pts' | 'FX';
   price: number;
   change: number;
   spark: number[];
@@ -32,7 +33,7 @@ export interface CatalogItem {
   source: string;
   defaultPrice: number;
   defaultChange: number;
-  currency: 'R$' | 'US$' | 'pts';
+  currency: 'R$' | 'US$' | 'pts' | 'FX';
 }
 
 export interface Watchlist {

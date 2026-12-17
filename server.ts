@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
-import fs from 'fs';
+import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import type {
@@ -15,6 +15,7 @@ import {
   buildTesouroSeries,
   extractTesouroCatalog,
   indexTesouroCsv,
+  isForexTicker,
   isTesouroQuery,
   parseCoinGeckoOhlc,
   parseYahooChartPayload,
@@ -110,7 +111,8 @@ async function fetchJsonWithTimeout(
 async function fetchYahooChart(
   yahooSym: string,
   timeframe: Timeframe,
-  period: ChartPeriod = '6m'
+  period: ChartPeriod = '6m',
+  isFx = false
 ): Promise<{
   candles: CandlePoint[];
   price: number;
@@ -120,16 +122,18 @@ async function fetchYahooChart(
   const range = periodToYahooRange(period);
   const interval =
     timeframe === 'diario' ? '1d' : timeframe === 'semanal' ? '1wk' : '1mo';
+  const resolvedFx =
+    isFx || yahooSym.endsWith('=X') || yahooSym === 'DX-Y.NYB';
 
   return cachedFetch(
-    `yahoo:${yahooSym}:${timeframe}:${range}`,
+    `yahoo:${yahooSym}:${timeframe}:${range}:${resolvedFx ? 'fx' : 'std'}`,
     timeframe === 'diario' && period === '6m' ? 30_000 : 120_000,
     async () => {
       const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
         yahooSym
       )}?range=${range}&interval=${interval}`;
       const json = await fetchJsonWithTimeout(url, 10_000);
-      const parsed = parseYahooChartPayload(json, timeframe);
+      const parsed = parseYahooChartPayload(json, timeframe, resolvedFx);
       if (!parsed) {
         throw new Error(`No Yahoo data for ${yahooSym}`);
       }
@@ -367,18 +371,21 @@ async function getLiveQuoteForAsset(
     return null;
   }
 
-  // 4. Yahoo Finance (B3, USA, ETFs, IE ETFs, Commodities, WINFUT ^BVSP, WDOFUT BRL=X)
+  // 4. Yahoo Finance (B3, USA, ETFs, IE ETFs, Commodities, Forex, WINFUT ^BVSP, WDOFUT BRL=X)
   const yahooSym = resolveYahooSymbol(ticker, category);
   if (!yahooSym) return null;
 
   try {
-    const parsed = await fetchYahooChart(yahooSym, 'diario');
+    const isFx = isForexTicker(ticker, category);
+    const parsed = await fetchYahooChart(yahooSym, 'diario', '6m', isFx);
     const sourceLabel =
       ticker === 'WINFUT'
         ? 'Yahoo Finance (^BVSP)'
         : ticker === 'WDOFUT'
           ? 'Yahoo Finance (BRL=X)'
-          : 'Yahoo Finance';
+          : category === 'Forex' || isFx
+            ? 'Yahoo Finance (FX)'
+            : 'Yahoo Finance';
     return {
       price: parsed.price,
       change: parsed.change ?? 0,
@@ -434,7 +441,7 @@ async function startServer() {
       checkSource(
         'yahoo',
         'Yahoo Finance',
-        'B3 (.SA), EUA, ETFs, Irlandeses, Commodities, WINFUT/WDOFUT',
+        'B3 (.SA), EUA, ETFs, Irlandeses, Commodities, Forex, WINFUT/WDOFUT',
         async () => {
           const json = (await fetchJsonWithTimeout(
             'https://query1.finance.yahoo.com/v8/finance/chart/PETR4.SA?range=5d&interval=1d',
@@ -764,20 +771,23 @@ async function startServer() {
         return;
       }
 
-      // 4. Yahoo Finance (B3, USA, ETFs, IE ETFs, Commodities, WINFUT, WDOFUT)
+      // 4. Yahoo Finance (B3, USA, ETFs, IE ETFs, Commodities, Forex, WINFUT, WDOFUT)
       const yahooSym = resolveYahooSymbol(ticker, category);
       if (!yahooSym) {
         res.status(404).json({ error: 'Unsupported symbol' });
         return;
       }
 
-      const parsed = await fetchYahooChart(yahooSym, timeframe, period);
+      const isFx = isForexTicker(ticker, category);
+      const parsed = await fetchYahooChart(yahooSym, timeframe, period, isFx);
       const sourceLabel =
         ticker === 'WINFUT'
           ? 'Yahoo Finance (^BVSP)'
           : ticker === 'WDOFUT'
             ? 'Yahoo Finance (BRL=X)'
-            : 'Yahoo Finance';
+            : category === 'Forex' || isFx
+              ? 'Yahoo Finance (FX)'
+              : 'Yahoo Finance';
 
       res.json({
         symbol: ticker,
@@ -796,10 +806,16 @@ async function startServer() {
     }
   });
 
+  const httpServer = http.createServer(app);
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        ws: { server: httpServer },
+        hmr: process.env.DISABLE_HMR === 'true' ? false : { server: httpServer },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -811,7 +827,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`RadarAtivos server listening on http://0.0.0.0:${PORT}`);
     // Pre-warm full Tesouro Transparente catalog in background so search & 5y/max history are instant
     fetchTesouroRows().catch(() => {});

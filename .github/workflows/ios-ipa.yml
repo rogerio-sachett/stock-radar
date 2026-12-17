@@ -1,0 +1,141 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Select latest Xcode
+        run: |
+          XCODE_APP=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$XCODE_APP" ]; then
+            sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          fi
+          xcodebuild -version
+
+      - name: Install dependencies and sync Capacitor iOS
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --legacy-peer-deps
+          else
+            npm install --legacy-peer-deps --no-audit --no-fund
+          fi
+          npm run cap:sync:ios
+
+      - name: Install CocoaPods dependencies
+        working-directory: ios/App
+        run: |
+          pod install --repo-update
+
+      - name: Build Signed or Unsigned Release IPA
+        working-directory: ios/App
+        env:
+          APPLE_CERT_B64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERT_PASS: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_PROFILE_B64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          APP_BUILD_NUMBER=$((100 + GITHUB_RUN_NUMBER))
+          APP_MARKETING_VERSION="1.1.${GITHUB_RUN_NUMBER}"
+
+          if [ -n "$APPLE_CERT_B64" ] && [ -n "$APPLE_PROFILE_B64" ] && [ -n "$APPLE_TEAM_ID" ]; then
+            KEYCHAIN_PATH="$RUNNER_TEMP/radarativos-build.keychain-db"
+            KEYCHAIN_PASS="$(openssl rand -hex 16)"
+
+            security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+            security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+
+            echo "$APPLE_CERT_B64" | base64 --decode > "$RUNNER_TEMP/dist_cert.p12"
+            security import "$RUNNER_TEMP/dist_cert.p12" \
+              -P "${APPLE_CERT_PASS:-}" \
+              -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+            security list-keychain -d user -s "$KEYCHAIN_PATH"
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+
+            mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+            PROFILE_PATH="$HOME/Library/MobileDevice/Provisioning Profiles/radarativos.mobileprovision"
+            echo "$APPLE_PROFILE_B64" | base64 --decode > "$PROFILE_PATH"
+            PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print :UUID' /dev/stdin <<< "$(security cms -D -i "$PROFILE_PATH")")
+            PROFILE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :Name' /dev/stdin <<< "$(security cms -D -i "$PROFILE_PATH")")
+
+            xcodebuild -workspace App.xcworkspace \
+              -scheme App \
+              -configuration Release \
+              -destination 'generic/platform=iOS' \
+              -archivePath build/RadarAtivos.xcarchive \
+              CURRENT_PROJECT_VERSION="$APP_BUILD_NUMBER" \
+              MARKETING_VERSION="$APP_MARKETING_VERSION" \
+              DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+              PROVISIONING_PROFILE_SPECIFIER="$PROFILE_UUID" \
+              CODE_SIGN_STYLE=Manual \
+              archive
+
+            cat > build/ExportOptions.plist <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>method</key>
+  <string>release-testing</string>
+  <key>teamID</key>
+  <string>${APPLE_TEAM_ID}</string>
+  <key>signingStyle</key>
+  <string>manual</string>
+  <key>provisioningProfiles</key>
+  <dict>
+    <key>br.com.radarativos.app</key>
+    <string>${PROFILE_NAME}</string>
+  </dict>
+</dict>
+</plist>
+EOF
+
+            xcodebuild -exportArchive \
+              -archivePath build/RadarAtivos.xcarchive \
+              -exportOptionsPlist build/ExportOptions.plist \
+              -exportPath build/export
+
+            GENERATED_IPA=$(find build/export -maxdepth 1 -name '*.ipa' | head -n 1)
+            cp "$GENERATED_IPA" RadarAtivos.ipa
+          else
+            xcodebuild -workspace App.xcworkspace \
+              -scheme App \
+              -configuration Release \
+              -sdk iphoneos \
+              -destination 'generic/platform=iOS' \
+              -derivedDataPath build/DerivedData \
+              CURRENT_PROJECT_VERSION="$APP_BUILD_NUMBER" \
+              MARKETING_VERSION="$APP_MARKETING_VERSION" \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              build
+
+            APP_PATH=$(find build/DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -n 1)
+            rm -rf Payload
+            mkdir -p Payload
+            cp -R "$APP_PATH" Payload/
+            zip -qry RadarAtivos.ipa Payload
+            rm -rf Payload
+          fi
+
+      - name: Upload RadarAtivos IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: RadarAtivos-ipa
+          path: ios/App/RadarAtivos.ipa

@@ -79,6 +79,16 @@ interface LiveEditPoint {
   point: DrawingPoint;
 }
 
+interface AxisDragState {
+  axis: 'price' | 'time';
+  pointerId: number;
+  startX: number;
+  startY: number;
+  startCount: number;
+  startPriceZoom: number;
+  moved: boolean;
+}
+
 const PERIOD_WINDOW_COUNTS: Record<Timeframe, Record<ChartPeriod, number>> = {
   diario: { '6m': 130, '1y': 252, '5y': 1260, max: 5000 },
   semanal: { '6m': 26, '1y': 52, '5y': 260, max: 2000 },
@@ -115,6 +125,10 @@ export function ChartView({
   });
   const [rawCandles, setRawCandles] = useState<CandlePoint[]>([]);
   const [panOffset, setPanOffset] = useState(0);
+  const [priceZoom, setPriceZoom] = useState(1);
+  const [activeAxisDrag, setActiveAxisDrag] = useState<'price' | 'time' | null>(
+    null
+  );
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
   const [isRealHistory, setIsRealHistory] = useState(false);
   const [historySource, setHistorySource] = useState<string>('');
@@ -138,6 +152,15 @@ export function ChartView({
   const visibleCountRef = useRef<number>(chartState.visibleCount);
   const maxCandlesRef = useRef<number>(140);
   const plotWRef = useRef<number>(460);
+  const priceHeightRef = useRef<number>(180);
+  const priceZoomRef = useRef<number>(1);
+  const axisDragRef = useRef<AxisDragState | null>(null);
+  const lastAxisTapRef = useRef<{
+    axis: 'price' | 'time';
+    time: number;
+    x: number;
+    y: number;
+  } | null>(null);
   const onSyncQuoteRef = useRef(onSyncAssetQuote);
   onSyncQuoteRef.current = onSyncAssetQuote;
 
@@ -173,7 +196,7 @@ export function ChartView({
     resolveTesouroSpec(currentAsset.ticker) !== null;
   const tesouroMetric: TesouroMetric =
     isTesouro && chartState.tesouroMetric === 'taxa' ? 'taxa' : 'preco';
-  const displayCurrency: 'R$' | 'US$' | 'pts' | '%' =
+  const displayCurrency: 'R$' | 'US$' | 'pts' | 'FX' | '%' =
     isTesouro && tesouroMetric === 'taxa' ? '%' : currentAsset.currency;
   const drawingKey =
     isTesouro && tesouroMetric === 'taxa'
@@ -188,7 +211,11 @@ export function ChartView({
     panOffsetRef.current = panOffset;
   }, [panOffset]);
 
-  // Clear transient drawing state when switching ticker or Tesouro metric
+  useEffect(() => {
+    priceZoomRef.current = priceZoom;
+  }, [priceZoom]);
+
+  // Clear transient drawing & price-scale zoom state when switching ticker or Tesouro metric
   useEffect(() => {
     setDraftStart(null);
     setLiveCursor(null);
@@ -196,6 +223,8 @@ export function ChartView({
     setLiveEditPoint(null);
     setSelectedDrawing(null);
     setHoveredIdx(null);
+    priceZoomRef.current = 1;
+    setPriceZoom(1);
   }, [currentAsset.ticker, tesouroMetric]);
 
   // Fetch real historical OHLCV and upgrade buffer to 'max' in background so 2-finger pan can travel back in time immediately
@@ -363,6 +392,132 @@ export function ChartView({
     }
   };
 
+  const resetPriceScale = () => {
+    priceZoomRef.current = 1;
+    setPriceZoom(1);
+  };
+
+  const resetTimeScale = () => {
+    const defaultCount = PERIOD_WINDOW_COUNTS[chartState.timeframe][activePeriod];
+    const maxForTf = Math.max(4, maxCandlesRef.current);
+    const minForTf = Math.min(8, maxForTf);
+    const targetCount = Math.min(
+      maxForTf,
+      Math.max(minForTf, Math.round(defaultCount))
+    );
+    panOffsetRef.current = 0;
+    setPanOffset(0);
+    visibleCountRef.current = targetCount;
+    onUpdateChartState((prev) => ({ ...prev, visibleCount: targetCount }));
+  };
+
+  const handleAxisPointerDown = (
+    axis: 'price' | 'time',
+    e: React.PointerEvent<SVGRectElement>
+  ) => {
+    if (isTwoFingerGestureRef.current) return;
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+
+    e.stopPropagation();
+    setHoveredIdx(null);
+    setLiveCursor(null);
+    setDraftStart(null);
+    draftPressRef.current = null;
+
+    axisDragRef.current = {
+      axis,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startCount: Math.min(maxCandlesRef.current, visibleCountRef.current),
+      startPriceZoom: priceZoomRef.current,
+      moved: false,
+    };
+    setActiveAxisDrag(axis);
+
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unsupported
+    }
+  };
+
+  const handleAxisPointerMove = (e: React.PointerEvent<SVGRectElement>) => {
+    const drag = axisDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId || isTwoFingerGestureRef.current) {
+      return;
+    }
+
+    e.stopPropagation();
+    const dist = Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY);
+    if (!drag.moved && dist < 5) {
+      return;
+    }
+    drag.moved = true;
+
+    if (drag.axis === 'time') {
+      const dx = e.clientX - drag.startX;
+      const factor = Math.exp(-dx / Math.max(120, plotWRef.current * 0.45));
+      setRangeCount(drag.startCount * factor);
+    } else {
+      const dy = e.clientY - drag.startY;
+      const factor = Math.exp(dy / Math.max(90, priceHeightRef.current * 0.45));
+      const nextZoom = Math.min(5, Math.max(0.2, drag.startPriceZoom * factor));
+      priceZoomRef.current = nextZoom;
+      setPriceZoom(nextZoom);
+    }
+  };
+
+  const handleAxisPointerUp = (e: React.PointerEvent<SVGRectElement>) => {
+    const drag = axisDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+
+    e.stopPropagation();
+    try {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore release errors
+    }
+
+    if (!drag.moved) {
+      const now = Date.now();
+      const prevTap = lastAxisTapRef.current;
+      if (
+        prevTap &&
+        prevTap.axis === drag.axis &&
+        now - prevTap.time < 420 &&
+        Math.hypot(e.clientX - prevTap.x, e.clientY - prevTap.y) < 40
+      ) {
+        if (drag.axis === 'price') {
+          resetPriceScale();
+        } else {
+          resetTimeScale();
+        }
+        lastAxisTapRef.current = null;
+      } else {
+        lastAxisTapRef.current = {
+          axis: drag.axis,
+          time: now,
+          x: e.clientX,
+          y: e.clientY,
+        };
+      }
+    }
+
+    axisDragRef.current = null;
+    setActiveAxisDrag(null);
+  };
+
+  const handleAxisPointerCancel = (e: React.PointerEvent<SVGRectElement>) => {
+    if (axisDragRef.current?.pointerId === e.pointerId) {
+      e.stopPropagation();
+      axisDragRef.current = null;
+      setActiveAxisDrag(null);
+    }
+  };
+
   useEffect(() => {
     const el = chartContainerRef.current;
     if (!el) return;
@@ -470,6 +625,8 @@ export function ChartView({
     setHoveredIdx(null);
     panOffsetRef.current = 0;
     setPanOffset(0);
+    priceZoomRef.current = 1;
+    setPriceZoom(1);
     onUpdateChartState((prev) => ({
       ...prev,
       period,
@@ -618,23 +775,36 @@ export function ChartView({
   const plotW = W - padX - padRight;
   plotWRef.current = plotW;
   const plotRight = W - padRight;
-  const priceBottom = chartState.showVolume ? H - 54 : H - padY;
+  const timelineH = 26;
+  const timelineTop = H - timelineH;
+  const volH = 34;
+  const volTop = timelineTop - 4 - volH;
+  const priceBottom = chartState.showVolume ? volTop - 10 : timelineTop - 6;
   const priceHeight = Math.max(60, priceBottom - padY);
+  priceHeightRef.current = priceHeight;
 
   const allHigh = Math.max(...series.map((d) => d.high));
   const allLow = Math.min(...series.map((d) => d.low));
   const useLinearScale = allLow <= 0;
 
   const linPad = Math.max(0.05, (allHigh - allLow) * 0.08);
-  const linHigh = allHigh + linPad;
-  const linLow = allLow - linPad;
+  const baseLinHigh = allHigh + linPad;
+  const baseLinLow = allLow - linPad;
+  const baseLinMid = (baseLinHigh + baseLinLow) / 2;
+  const baseLinHalf = ((baseLinHigh - baseLinLow) / 2) * priceZoom;
+  const linHigh = baseLinMid + baseLinHalf;
+  const linLow = baseLinMid - baseLinHalf;
   const linRange = linHigh - linLow || 0.1;
 
   const rawLogHigh = Math.log(Math.max(0.0001, allHigh));
   const rawLogLow = Math.log(Math.max(0.0001, allLow));
   const isFlat = rawLogHigh - rawLogLow < 0.0001;
-  const logHigh = isFlat ? rawLogHigh + 0.005 : rawLogHigh;
-  const logLow = isFlat ? rawLogLow - 0.005 : rawLogLow;
+  const baseLogHigh = isFlat ? rawLogHigh + 0.005 : rawLogHigh;
+  const baseLogLow = isFlat ? rawLogLow - 0.005 : rawLogLow;
+  const baseLogMid = (baseLogHigh + baseLogLow) / 2;
+  const baseLogHalf = ((baseLogHigh - baseLogLow) / 2) * priceZoom;
+  const logHigh = baseLogMid + baseLogHalf;
+  const logLow = baseLogMid - baseLogHalf;
   const logRange = logHigh - logLow || 0.01;
 
   const yOf = (val: number) =>
@@ -920,10 +1090,78 @@ export function ChartView({
   ];
 
   const maxVol = Math.max(...series.map((d) => d.volume)) || 1;
-  const volTop = H - 44;
-  const volH = 38;
   const stepV = plotW / Math.max(1, series.length);
   const barW = Math.max(1, stepV * 0.62);
+
+  // Compute readable, collision-free timeline ticks scaled to plot width
+  const timelineTicks = useMemo(() => {
+    const n = series.length;
+    if (n === 0) return [];
+    if (n === 1) {
+      return [
+        {
+          idx: 0,
+          x: padX,
+          label: series[0].label,
+          anchor: 'start' as const,
+        },
+      ];
+    }
+
+    const desiredCount = Math.max(4, Math.min(9, Math.floor(plotW / 76)));
+    const estimateHalfWidth = (label: string) => label.length * 6.4 + 12;
+
+    const firstLabel = series[0].label;
+    const lastLabel = series[n - 1].label;
+    const firstX = xOf(0);
+    const lastX = xOf(n - 1);
+    const firstW = estimateHalfWidth(firstLabel);
+    const lastW = estimateHalfWidth(lastLabel);
+
+    const occupied: Array<{ left: number; right: number }> = [];
+    const chosen: Array<{
+      idx: number;
+      x: number;
+      label: string;
+      anchor: 'start' | 'middle' | 'end';
+    }> = [];
+
+    // Always place start and end boundary dates if they don't collide
+    occupied.push({ left: firstX, right: firstX + firstW });
+    chosen.push({ idx: 0, x: firstX, label: firstLabel, anchor: 'start' });
+
+    if (lastX - lastW > firstX + firstW + 10) {
+      occupied.push({ left: lastX - lastW, right: lastX });
+      chosen.push({
+        idx: n - 1,
+        x: lastX,
+        label: lastLabel,
+        anchor: 'end',
+      });
+    }
+
+    // Fill evenly distributed interior dates that clear existing labels
+    const interiorSlots = Math.max(2, desiredCount - 1);
+    for (let k = 1; k < interiorSlots; k++) {
+      const idx = Math.round((k / interiorSlots) * (n - 1));
+      if (idx <= 0 || idx >= n - 1) continue;
+      const label = series[idx]?.label;
+      if (!label) continue;
+      const x = xOf(idx);
+      const halfW = estimateHalfWidth(label) / 2;
+      const left = x - halfW;
+      const right = x + halfW;
+      const overlaps = occupied.some(
+        (box) => left < box.right + 10 && right > box.left - 10
+      );
+      if (!overlaps) {
+        occupied.push({ left, right });
+        chosen.push({ idx, x, label, anchor: 'middle' });
+      }
+    }
+
+    return chosen.sort((a, b) => a.idx - b.idx);
+  }, [series, plotW, padX]);
 
   const linePts = series
     .map((d, i) => `${xOf(i).toFixed(1)},${yOf(d.close).toFixed(1)}`)
@@ -1790,6 +2028,8 @@ export function ChartView({
               onTouchStart={(e) => {
                 if (e.touches.length === 2) {
                   isTwoFingerGestureRef.current = true;
+                  axisDragRef.current = null;
+                  setActiveAxisDrag(null);
                   if (
                     draftStart &&
                     draftPressRef.current?.isTouch &&
@@ -1890,9 +2130,27 @@ export function ChartView({
               >
                 <defs>
                   <clipPath id="chart-plot-clip">
-                    <rect x={0} y={0} width={plotRight} height={H} />
+                    <rect x={0} y={0} width={plotRight} height={timelineTop} />
+                  </clipPath>
+                  <clipPath id="chart-price-clip">
+                    <rect x={0} y={0} width={plotRight} height={priceBottom + 2} />
                   </clipPath>
                 </defs>
+                {/* Vertical Timeline Gridlines */}
+                {timelineTicks.map((tick) => (
+                  <line
+                    key={`vgrid-${tick.idx}`}
+                    x1={tick.x}
+                    y1={padY}
+                    x2={tick.x}
+                    y2={timelineTop}
+                    stroke="var(--ra-grid)"
+                    strokeDasharray="3 3"
+                    strokeWidth="0.9"
+                    opacity="0.7"
+                    pointerEvents="none"
+                  />
+                ))}
                 {/* Price Gridlines */}
                 {[0, 1, 2, 3].map((g) => {
                   const gy = padY + (g / 3) * priceHeight;
@@ -1960,61 +2218,63 @@ export function ChartView({
                 )}
 
                 {/* Price Series: Candle (default) or Line */}
-                {chartState.chartType === 'linha' ? (
-                  <g pointerEvents="none">
-                    <polygon
-                      points={areaPts}
-                      fill={
-                        isUp
-                          ? 'rgba(15, 118, 110, 0.12)'
-                          : 'rgba(185, 28, 28, 0.12)'
-                      }
-                    />
-                    <polyline
-                      fill="none"
-                      stroke={isUp ? 'var(--ra-gain)' : 'var(--ra-loss)'}
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      points={linePts}
-                    />
-                  </g>
-                ) : (
-                  <g pointerEvents="none">
-                    {series.map((d, i) => {
-                      const step = plotW / Math.max(1, series.length);
-                      const candleW = Math.max(1.2, step * 0.6);
-                      const cx = padX + step * i + step / 2;
-                      const up = d.close >= d.open;
-                      const color = up ? 'var(--ra-gain)' : 'var(--ra-loss)';
-                      const yHigh = yOf(d.high);
-                      const yLow = yOf(d.low);
-                      const yTop = yOf(Math.max(d.open, d.close));
-                      const yBot = yOf(Math.min(d.open, d.close));
-                      const bodyH = Math.max(1.5, yBot - yTop);
-                      return (
-                        <g key={i}>
-                          <line
-                            x1={cx}
-                            y1={yHigh}
-                            x2={cx}
-                            y2={yLow}
-                            stroke={color}
-                            strokeWidth={step < 4 ? '1' : '1.4'}
-                          />
-                          <rect
-                            x={cx - candleW / 2}
-                            y={yTop}
-                            width={candleW}
-                            height={bodyH}
-                            rx={candleW < 3 ? '0.5' : '1.2'}
-                            fill={color}
-                          />
-                        </g>
-                      );
-                    })}
-                  </g>
-                )}
+                <g clipPath="url(#chart-price-clip)" pointerEvents="none">
+                  {chartState.chartType === 'linha' ? (
+                    <g>
+                      <polygon
+                        points={areaPts}
+                        fill={
+                          isUp
+                            ? 'rgba(15, 118, 110, 0.12)'
+                            : 'rgba(185, 28, 28, 0.12)'
+                        }
+                      />
+                      <polyline
+                        fill="none"
+                        stroke={isUp ? 'var(--ra-gain)' : 'var(--ra-loss)'}
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        points={linePts}
+                      />
+                    </g>
+                  ) : (
+                    <g>
+                      {series.map((d, i) => {
+                        const step = plotW / Math.max(1, series.length);
+                        const candleW = Math.max(1.2, step * 0.6);
+                        const cx = padX + step * i + step / 2;
+                        const up = d.close >= d.open;
+                        const color = up ? 'var(--ra-gain)' : 'var(--ra-loss)';
+                        const yHigh = yOf(d.high);
+                        const yLow = yOf(d.low);
+                        const yTop = yOf(Math.max(d.open, d.close));
+                        const yBot = yOf(Math.min(d.open, d.close));
+                        const bodyH = Math.max(1.5, yBot - yTop);
+                        return (
+                          <g key={i}>
+                            <line
+                              x1={cx}
+                              y1={yHigh}
+                              x2={cx}
+                              y2={yLow}
+                              stroke={color}
+                              strokeWidth={step < 4 ? '1' : '1.4'}
+                            />
+                            <rect
+                              x={cx - candleW / 2}
+                              y={yTop}
+                              width={candleW}
+                              height={bodyH}
+                              rx={candleW < 3 ? '0.5' : '1.2'}
+                              fill={color}
+                            />
+                          </g>
+                        );
+                      })}
+                    </g>
+                  )}
+                </g>
 
                 <g clipPath="url(#chart-plot-clip)">
                   {/* Multiple Fibonacci Retracements (Always visible and editable) */}
@@ -2077,6 +2337,42 @@ export function ChartView({
                     )}
                 </g>
 
+                {/* Readable Bottom Timeline Axis */}
+                <g pointerEvents="none">
+                  <line
+                    x1={0}
+                    y1={timelineTop}
+                    x2={plotRight}
+                    y2={timelineTop}
+                    stroke="var(--ra-outline-variant)"
+                    strokeWidth="1"
+                  />
+                  {timelineTicks.map((tick) => (
+                    <g key={`xtick-${tick.idx}`}>
+                      <line
+                        x1={tick.x}
+                        y1={timelineTop}
+                        x2={tick.x}
+                        y2={timelineTop + 4}
+                        stroke="var(--ra-on-surface-variant)"
+                        strokeWidth="1"
+                        opacity="0.6"
+                      />
+                      <text
+                        x={tick.x}
+                        y={timelineTop + 16}
+                        textAnchor={tick.anchor}
+                        fill="var(--ra-on-surface-variant)"
+                        fontSize="10.5"
+                        fontWeight="500"
+                        fontFamily="JetBrains Mono, monospace"
+                      >
+                        {tick.label}
+                      </text>
+                    </g>
+                  ))}
+                </g>
+
                 {/* Full Horizontal & Vertical Crosshair */}
                 {hoveredIdx !== null &&
                   series[hoveredIdx] &&
@@ -2088,7 +2384,13 @@ export function ChartView({
                     const cy = liveCursor
                       ? yOfPoint(liveCursor)
                       : yOf(series[hoveredIdx].close);
-                    const vBottom = chartState.showVolume ? H - 6 : priceBottom;
+                    const vBottom = timelineTop;
+                    const dateLabel = series[hoveredIdx].label;
+                    const datePillW = Math.max(54, dateLabel.length * 6.8 + 14);
+                    const datePillX = Math.max(
+                      2,
+                      Math.min(plotRight - datePillW, cx - datePillW / 2)
+                    );
                     return (
                       <g pointerEvents="none">
                         {/* Vertical line spanning full chart height */}
@@ -2140,17 +2442,91 @@ export function ChartView({
                         >
                           {formatAxisPrice(displayCurrency, cursorPrice)}
                         </text>
+                        {/* Bottom-axis active date pill */}
+                        <rect
+                          x={datePillX}
+                          y={timelineTop + 2}
+                          width={datePillW}
+                          height={18}
+                          rx="4"
+                          fill="var(--ra-secondary)"
+                        />
+                        <text
+                          x={datePillX + datePillW / 2}
+                          y={timelineTop + 14}
+                          textAnchor="middle"
+                          fill="var(--ra-on-secondary)"
+                          fontSize="9.5"
+                          fontWeight="600"
+                          fontFamily="JetBrains Mono, monospace"
+                        >
+                          {dateLabel}
+                        </text>
                       </g>
                     );
                   })()}
-              </svg>
-            </div>
 
-            {/* X-Axis Labels */}
-            <div className="flex items-center justify-between px-1 font-mono tabular-nums text-[11px] text-[var(--ra-on-surface-variant)]">
-              <span>{series[0]?.label}</span>
-              <span>{series[Math.floor(series.length / 2)]?.label}</span>
-              <span>{series[series.length - 1]?.label}</span>
+                {/* Interactive Scale Hit Regions: Drag to Expand/Contract, Double-Tap to Reset */}
+                <g>
+                  {/* Price Scale (Right Axis) */}
+                  <line
+                    x1={plotRight}
+                    y1={0}
+                    x2={plotRight}
+                    y2={timelineTop}
+                    stroke={
+                      activeAxisDrag === 'price' || Math.abs(priceZoom - 1) > 0.02
+                        ? 'var(--ra-secondary)'
+                        : 'transparent'
+                    }
+                    strokeWidth="1.2"
+                    opacity="0.7"
+                    pointerEvents="none"
+                  />
+                  <rect
+                    x={plotRight}
+                    y={0}
+                    width={padRight}
+                    height={timelineTop}
+                    fill={
+                      activeAxisDrag === 'price'
+                        ? 'rgba(120, 0, 38, 0.08)'
+                        : 'transparent'
+                    }
+                    className="cursor-ns-resize touch-none"
+                    onPointerDown={(e) => handleAxisPointerDown('price', e)}
+                    onPointerMove={handleAxisPointerMove}
+                    onPointerUp={handleAxisPointerUp}
+                    onPointerCancel={handleAxisPointerCancel}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      resetPriceScale();
+                    }}
+                  />
+
+                  {/* Time Scale (Bottom Axis) */}
+                  <rect
+                    x={0}
+                    y={timelineTop - 14}
+                    width={plotRight}
+                    height={timelineH + 14}
+                    fill={
+                      activeAxisDrag === 'time'
+                        ? 'rgba(120, 0, 38, 0.08)'
+                        : 'transparent'
+                    }
+                    className="cursor-ew-resize touch-none"
+                    onPointerDown={(e) => handleAxisPointerDown('time', e)}
+                    onPointerMove={handleAxisPointerMove}
+                    onPointerUp={handleAxisPointerUp}
+                    onPointerCancel={handleAxisPointerCancel}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      resetTimeScale();
+                    }}
+                  />
+                </g>
+              </svg>
             </div>
           </article>
 

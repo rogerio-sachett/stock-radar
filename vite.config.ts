@@ -18,7 +18,7 @@ export default defineConfig(() => {
           name: 'RadarAtivos',
           short_name: 'RadarAtivos',
           description:
-            'Painel mobile multi-mercado para monitorar ativos B3, EUA, ETFs, Crypto, Tesouro Direto, Futuros BMF e Commodities.',
+            'Painel mobile multi-mercado para monitorar ativos B3, EUA, ETFs, Crypto, Tesouro Direto, Futuros BMF, Forex e Commodities.',
           theme_color: '#780026',
           background_color: '#FAF7F5',
           display: 'standalone',
@@ -47,6 +47,9 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          cleanupOutdatedCaches: true,
+          skipWaiting: true,
+          clientsClaim: true,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [

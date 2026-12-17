@@ -11,9 +11,9 @@ import {
   SearchX,
   Trash2,
 } from 'lucide-react';
+import { MARKET_CATEGORIES } from '../data/assets';
 import { getT } from '../i18n/translations';
 import {
-  AssetCategory,
   AssetItem,
   CandlePoint,
   LangMode,
@@ -29,7 +29,7 @@ import {
   getCategoryShortLabel,
 } from '../utils/quotes';
 import { MenuPanel } from './MenuPanel';
-import { AddAssetModal, ListModal } from './Modals';
+import { ListModal } from './Modals';
 import { PWAInstallButton } from './PWAInstallButton';
 import { Sparkline } from './Sparkline';
 
@@ -52,7 +52,6 @@ interface DashboardViewProps {
   onRefreshQuotes: () => void;
   onOpenChart: (ticker: string) => void;
   onOpenCatalog: () => void;
-  onAddQuickAsset: (ticker: string, category: AssetCategory, name: string) => void;
   onRemoveAsset: (ticker: string) => void;
   onSaveList: (name: string, tickers: string[], existingId: string | null) => void;
   onDeleteList: (id: string) => void;
@@ -77,13 +76,11 @@ export function DashboardView({
   onRefreshQuotes,
   onOpenChart,
   onOpenCatalog,
-  onAddQuickAsset,
   onRemoveAsset,
   onSaveList,
   onDeleteList,
 }: DashboardViewProps) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [addModalOpen, setAddModalOpen] = useState(false);
   const [listModalState, setListModalState] = useState<{
     open: boolean;
     editing: Watchlist | null;
@@ -177,21 +174,14 @@ export function DashboardView({
                   RadarAtivos
                 </h1>
                 <p className="text-xs text-[var(--ra-on-surface-variant)] truncate">
-                  {assetsInList.length} {t.assetsWord} · 8 {t.marketsWord}
+                  {assetsInList.length} {t.assetsWord} · {MARKET_CATEGORIES.length}{' '}
+                  {t.marketsWord}
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
               <PWAInstallButton lang={lang} />
-              <button
-                type="button"
-                onClick={onOpenCatalog}
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-[var(--ra-outline-variant)] bg-[var(--ra-surface-low)] px-3 py-2 text-xs font-medium text-[var(--ra-on-surface)] hover:bg-[var(--ra-surface-container)] transition-colors whitespace-nowrap shrink-0"
-              >
-                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{t.catalogBtn}</span>
-              </button>
               <button
                 type="button"
                 onClick={onRefreshQuotes}
@@ -311,7 +301,7 @@ export function DashboardView({
                 <p className="text-xs text-[var(--ra-on-surface-variant)]">{t.emptySub}</p>
                 <button
                   type="button"
-                  onClick={() => setAddModalOpen(true)}
+                  onClick={onOpenCatalog}
                   className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-[var(--ra-primary)] px-4 py-2 text-xs font-medium text-[var(--ra-on-primary)]"
                 >
                   <Plus className="w-3.5 h-3.5" aria-hidden="true" />
@@ -476,21 +466,13 @@ export function DashboardView({
       <div className="fixed right-5 bottom-[max(1.25rem,calc(1.25rem+env(safe-area-inset-bottom)))] z-30">
         <button
           type="button"
-          onClick={() => setAddModalOpen(true)}
+          onClick={onOpenCatalog}
           className="inline-flex items-center justify-center gap-2 rounded-full bg-[var(--ra-primary)] px-5 py-3.5 text-[var(--ra-on-primary)] shadow-lg hover:opacity-95 transition-all whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[var(--ra-primary)]"
         >
           <Plus className="w-5 h-5" aria-hidden="true" />
           <span className="text-sm font-medium">{t.addBtn}</span>
         </button>
       </div>
-
-      <AddAssetModal
-        open={addModalOpen}
-        lang={lang}
-        onClose={() => setAddModalOpen(false)}
-        onAdd={onAddQuickAsset}
-        onOpenCatalog={onOpenCatalog}
-      />
 
       <ListModal
         open={listModalState.open}

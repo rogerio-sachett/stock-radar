@@ -13,6 +13,7 @@ import {
   buildTesouroSeries,
   extractTesouroCatalog,
   indexTesouroCsv,
+  isForexTicker,
   isTesouroQuery,
   parseCoinGeckoOhlc,
   parseYahooChartPayload,
@@ -26,9 +27,19 @@ import {
   type TesouroRow,
 } from './marketDataShared';
 
-export function formatPrice(currency: 'R$' | 'US$' | 'pts' | '%', val: number): string {
+export function formatPrice(
+  currency: 'R$' | 'US$' | 'pts' | 'FX' | '%',
+  val: number
+): string {
   if (currency === 'pts') {
     return val.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' pts';
+  }
+  if (currency === 'FX') {
+    const decimals = Math.abs(val) < 20 ? 4 : 2;
+    return val.toLocaleString('pt-BR', {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    });
   }
   if (currency === '%') {
     return (
@@ -48,11 +59,21 @@ export function formatPrice(currency: 'R$' | 'US$' | 'pts' | '%', val: number): 
   );
 }
 
-export function formatAxisPrice(currency: 'R$' | 'US$' | 'pts' | '%', val: number): string {
+export function formatAxisPrice(
+  currency: 'R$' | 'US$' | 'pts' | 'FX' | '%',
+  val: number
+): string {
   if (currency === 'pts') {
     return val >= 100
       ? Math.round(val).toLocaleString('pt-BR')
       : val.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  if (currency === 'FX') {
+    const decimals = Math.abs(val) < 20 ? 4 : 2;
+    return val.toLocaleString('pt-BR', {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    });
   }
   if (currency === '%') {
     return (
@@ -269,8 +290,9 @@ async function fetchNativeHistoricalSeries(
     yahooSym
   )}?range=${range}&interval=${interval}`;
 
+  const isFx = isForexTicker(asset.ticker, asset.category);
   const json = await nativeGetJson(url);
-  const parsed = parseYahooChartPayload(json, timeframe);
+  const parsed = parseYahooChartPayload(json, timeframe, isFx);
   if (!parsed || parsed.candles.length === 0) return null;
 
   const sourceLabel =
@@ -278,9 +300,11 @@ async function fetchNativeHistoricalSeries(
       ? 'Yahoo Finance (^BVSP)'
       : asset.ticker === 'WDOFUT'
         ? 'Yahoo Finance (BRL=X)'
-        : asset.category === 'Crypto'
-          ? `Yahoo Finance (${yahooSym})`
-          : 'Yahoo Finance';
+        : asset.category === 'Forex'
+          ? 'Yahoo Finance (FX)'
+          : asset.category === 'Crypto'
+            ? `Yahoo Finance (${yahooSym})`
+            : 'Yahoo Finance';
 
   return {
     candles: parsed.candles,
@@ -489,7 +513,11 @@ async function fetchQuotesNative(
               yahooSym
             )}?range=1mo&interval=1d`
           );
-          const parsed = parseYahooChartPayload(json, 'diario');
+          const parsed = parseYahooChartPayload(
+            json,
+            'diario',
+            isForexTicker(asset.ticker, asset.category)
+          );
           if (parsed) {
             yPrice = parsed.price;
             yChange = parsed.change;
@@ -523,7 +551,9 @@ async function fetchQuotesNative(
             ? 'Yahoo Finance (^BVSP)'
             : asset.ticker === 'WDOFUT'
               ? 'Yahoo Finance (BRL=X)'
-              : 'Yahoo Finance';
+              : asset.category === 'Forex'
+                ? 'Yahoo Finance (FX)'
+                : 'Yahoo Finance';
         return {
           ticker: asset.ticker,
           patch: {
@@ -686,7 +716,7 @@ export async function checkDataSourcesStatus(): Promise<{
       checkNative(
         'yahoo',
         'Yahoo Finance',
-        'B3 (.SA), EUA, ETFs, Irlandeses, Commodities, WINFUT/WDOFUT',
+        'B3 (.SA), EUA, ETFs, Irlandeses, Commodities, Forex, WINFUT/WDOFUT',
         async () => {
           const json = (await nativeGetJson(
             'https://query1.finance.yahoo.com/v8/finance/chart/PETR4.SA?range=5d&interval=1d'

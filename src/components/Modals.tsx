@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowRight,
   CheckCircle2,
   RefreshCw,
   Trash2,
@@ -10,7 +9,6 @@ import {
 import { MARKET_CATEGORIES } from '../data/assets';
 import { getT } from '../i18n/translations';
 import {
-  AssetCategory,
   AssetItem,
   CategoryFilter,
   LangMode,
@@ -21,127 +19,6 @@ import {
   DataSourceStatus,
   getCategoryShortLabel,
 } from '../utils/quotes';
-
-interface AddAssetModalProps {
-  open: boolean;
-  lang: LangMode;
-  onClose: () => void;
-  onAdd: (ticker: string, category: AssetCategory, name: string) => void;
-  onOpenCatalog: () => void;
-}
-
-export function AddAssetModal({
-  open,
-  lang,
-  onClose,
-  onAdd,
-  onOpenCatalog,
-}: AddAssetModalProps) {
-  const [ticker, setTicker] = useState('');
-  const [category, setCategory] = useState<AssetCategory>('B3');
-  const [name, setName] = useState('');
-  const t = getT(lang);
-
-  useEffect(() => {
-    if (open) {
-      setTicker('');
-      setName('');
-    }
-  }, [open]);
-
-  if (!open) return null;
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = ticker.trim().toUpperCase();
-    if (!clean) return;
-    onAdd(clean, category, name.trim() || clean);
-    onClose();
-  };
-
-  return (
-    <div
-      className="fixed inset-0 z-40 flex items-end md:items-center justify-center bg-black/45 backdrop-blur-[2px] p-0 md:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="add-modal-title"
-    >
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-[460px] rounded-t-3xl md:rounded-2xl bg-[var(--ra-surface-lowest)] p-5 pb-[max(1.75rem,calc(1rem+env(safe-area-inset-bottom)))] md:pb-5 border-t md:border border-[var(--ra-outline-variant)] shadow-xl flex flex-col gap-3.5"
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2
-              id="add-modal-title"
-              className="font-headline text-xl font-semibold text-[var(--ra-on-surface)]"
-            >
-              {t.modalTitle}
-            </h2>
-            <p className="text-xs text-[var(--ra-on-surface-variant)] mt-0.5">{t.modalSub}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar"
-            className="h-9 w-9 rounded-full bg-[var(--ra-surface-low)] flex items-center justify-center text-[var(--ra-on-surface)] hover:bg-[var(--ra-surface-container)] transition-colors shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2.5">
-          <input
-            type="text"
-            value={ticker}
-            onChange={(e) => setTicker(e.target.value)}
-            placeholder={t.modalTickerPlaceholder}
-            autoFocus
-            className="rounded-xl border border-[var(--ra-outline-variant)] bg-[var(--ra-surface-low)] px-3 py-2.5 font-mono text-sm text-[var(--ra-on-surface)] uppercase placeholder:normal-case placeholder:text-[var(--ra-on-surface-variant)] focus:border-[var(--ra-secondary)] focus:outline-none"
-          />
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value as AssetCategory)}
-            className="rounded-xl border border-[var(--ra-outline-variant)] bg-[var(--ra-surface-low)] px-3 py-2.5 text-sm text-[var(--ra-on-surface)] focus:border-[var(--ra-secondary)] focus:outline-none"
-          >
-            {MARKET_CATEGORIES.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <input
-          type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder={t.modalNamePlaceholder}
-          className="rounded-xl border border-[var(--ra-outline-variant)] bg-[var(--ra-surface-low)] px-3 py-2.5 text-sm text-[var(--ra-on-surface)] placeholder:text-[var(--ra-on-surface-variant)] focus:border-[var(--ra-secondary)] focus:outline-none"
-        />
-
-        <button
-          type="submit"
-          className="w-full rounded-xl bg-[var(--ra-primary)] py-3 text-[var(--ra-on-primary)] font-medium text-sm hover:opacity-95 transition-opacity"
-        >
-          {t.modalSave}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            onClose();
-            onOpenCatalog();
-          }}
-          className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--ra-outline-variant)] bg-[var(--ra-surface-low)] py-2.5 text-xs font-medium text-[var(--ra-secondary)] hover:bg-[var(--ra-surface-container)] transition-colors"
-        >
-          <span>{t.modalOpenCatalog}</span>
-          <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-        </button>
-      </form>
-    </div>
-  );
-}
 
 interface ListModalProps {
   open: boolean;

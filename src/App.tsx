@@ -23,6 +23,13 @@ import {
 } from './types';
 import { setOrientationMode, syncStatusBarTheme } from './utils/androidBridge';
 import { fetchLiveQuotes } from './utils/quotes';
+import {
+  APP_DATA_VERSION,
+  clearBackupSnapshot,
+  loadBackupSnapshot,
+  migrateChartState,
+  saveBackupSnapshot,
+} from './utils/storage';
 
 function readStoredJson<T>(key: string, fallback: T): T {
   try {
@@ -91,22 +98,7 @@ export default function App() {
 
   const [chartState, setChartState] = useState<ChartState>(() => {
     const saved = readStoredJson<Partial<ChartState>>(STORAGE_KEYS.chartState, {});
-    if (!saved || !saved.schemaVersion || saved.schemaVersion < 2) {
-      return {
-        ...DEFAULT_CHART_STATE,
-        currentTicker: saved?.currentTicker || DEFAULT_CHART_STATE.currentTicker,
-        showVolume: saved?.showVolume ?? DEFAULT_CHART_STATE.showVolume,
-      };
-    }
-    return {
-      ...DEFAULT_CHART_STATE,
-      ...saved,
-      schemaVersion: 3,
-      tesouroMetric: saved.tesouroMetric === 'taxa' ? 'taxa' : 'preco',
-      trendsByTicker: saved.trendsByTicker || {},
-      rulersByTicker: saved.rulersByTicker || {},
-      fibsByTicker: saved.fibsByTicker || {},
-    };
+    return migrateChartState(saved, DEFAULT_CHART_STATE);
   });
 
   const [syncTime, setSyncTime] = useState<string>(() =>
@@ -174,6 +166,87 @@ export default function App() {
     } catch {}
   }, [chartState]);
 
+  // Preserve previous user data when upgrading from an older version & mirror state to IndexedDB
+  const hasCheckedUpgradeRef = useRef(false);
+  useEffect(() => {
+    let active = true;
+    const restoreOrRecordUpgrade = async () => {
+      if (hasCheckedUpgradeRef.current) return;
+      hasCheckedUpgradeRef.current = true;
+
+      let hadLocalAssets = false;
+      try {
+        hadLocalAssets = Boolean(localStorage.getItem(STORAGE_KEYS.assets));
+      } catch {}
+
+      if (!hadLocalAssets) {
+        const backup = await loadBackupSnapshot();
+        if (!active || !backup) return;
+        try {
+          if (backup[STORAGE_KEYS.assets]) {
+            const parsedAssets = JSON.parse(backup[STORAGE_KEYS.assets]) as AssetItem[];
+            if (Array.isArray(parsedAssets) && parsedAssets.length > 0) {
+              setAssets(sortAssetsAlpha(parsedAssets));
+              localStorage.setItem(STORAGE_KEYS.assets, backup[STORAGE_KEYS.assets]);
+            }
+          }
+          if (backup[STORAGE_KEYS.watchlists]) {
+            const parsedLists = JSON.parse(backup[STORAGE_KEYS.watchlists]) as Watchlist[];
+            if (Array.isArray(parsedLists) && parsedLists.length > 0) {
+              setWatchlists(parsedLists);
+              localStorage.setItem(STORAGE_KEYS.watchlists, backup[STORAGE_KEYS.watchlists]);
+            }
+          }
+          if (backup[STORAGE_KEYS.chartState]) {
+            const parsedChart = JSON.parse(backup[STORAGE_KEYS.chartState]) as Partial<ChartState>;
+            setChartState(migrateChartState(parsedChart, DEFAULT_CHART_STATE));
+            localStorage.setItem(STORAGE_KEYS.chartState, backup[STORAGE_KEYS.chartState]);
+          }
+          const savedTheme = backup[STORAGE_KEYS.theme];
+          if (savedTheme === 'light' || savedTheme === 'mid' || savedTheme === 'dark') {
+            setTheme(savedTheme);
+            localStorage.setItem(STORAGE_KEYS.theme, savedTheme);
+          }
+          const savedLang = backup[STORAGE_KEYS.lang];
+          if (savedLang === 'pt' || savedLang === 'en') {
+            setLang(savedLang);
+            localStorage.setItem(STORAGE_KEYS.lang, savedLang);
+          }
+          if (backup[STORAGE_KEYS.activeList]) {
+            setActiveListId(backup[STORAGE_KEYS.activeList]);
+            localStorage.setItem(STORAGE_KEYS.activeList, backup[STORAGE_KEYS.activeList]);
+          }
+          if (backup[STORAGE_KEYS.expanded] !== undefined) {
+            setExpandedTicker(backup[STORAGE_KEYS.expanded] || null);
+            localStorage.setItem(STORAGE_KEYS.expanded, backup[STORAGE_KEYS.expanded]);
+          }
+        } catch {}
+      }
+
+      try {
+        localStorage.setItem(STORAGE_KEYS.appVersion, String(APP_DATA_VERSION));
+      } catch {}
+    };
+
+    restoreOrRecordUpgrade();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    saveBackupSnapshot({
+      [STORAGE_KEYS.appVersion]: String(APP_DATA_VERSION),
+      [STORAGE_KEYS.theme]: theme,
+      [STORAGE_KEYS.lang]: lang,
+      [STORAGE_KEYS.assets]: JSON.stringify(assets),
+      [STORAGE_KEYS.watchlists]: JSON.stringify(watchlists),
+      [STORAGE_KEYS.activeList]: activeListId,
+      [STORAGE_KEYS.expanded]: expandedTicker || '',
+      [STORAGE_KEYS.chartState]: JSON.stringify(chartState),
+    });
+  }, [theme, lang, assets, watchlists, activeListId, expandedTicker, chartState]);
+
   const assetsRef = useRef<AssetItem[]>(assets);
   assetsRef.current = assets;
 
@@ -235,7 +308,9 @@ export default function App() {
   const handleResetAll = () => {
     try {
       Object.values(STORAGE_KEYS).forEach((k) => localStorage.removeItem(k));
+      localStorage.setItem(STORAGE_KEYS.appVersion, String(APP_DATA_VERSION));
     } catch {}
+    clearBackupSnapshot();
     setAssets(sortAssetsAlpha(DEFAULT_ASSETS));
     setWatchlists(DEFAULT_WATCHLISTS);
     setActiveListId('all');
@@ -251,14 +326,16 @@ export default function App() {
     name: string
   ) => {
     const cleanTicker = ticker.trim().toUpperCase();
-    const currency: 'R$' | 'US$' | 'pts' =
-      cleanTicker === 'WINFUT' || cleanTicker === 'DI1FUT'
+    const currency: 'R$' | 'US$' | 'pts' | 'FX' =
+      cleanTicker === 'WINFUT' || cleanTicker === 'DI1FUT' || cleanTicker === 'DXY'
         ? 'pts'
-        : category === 'B3' ||
-            category === 'Tesouro Direto' ||
-            category === 'Futuros BMF'
-          ? 'R$'
-          : 'US$';
+        : category === 'Forex'
+          ? 'FX'
+          : category === 'B3' ||
+              category === 'Tesouro Direto' ||
+              category === 'Futuros BMF'
+            ? 'R$'
+            : 'US$';
     const newAsset: AssetItem = {
       ticker: cleanTicker,
       name,
@@ -435,7 +512,6 @@ export default function App() {
             setRoute('catalog');
             window.scrollTo({ top: 0, behavior: 'instant' });
           }}
-          onAddQuickAsset={handleAddQuickAsset}
           onRemoveAsset={handleRemoveAsset}
           onSaveList={handleSaveList}
           onDeleteList={handleDeleteList}
