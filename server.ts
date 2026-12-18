@@ -13,6 +13,7 @@ import type {
 import {
   buildBcbSeries,
   buildTesouroSeries,
+  buildYahooChartUrl,
   extractTesouroCatalog,
   indexTesouroCsv,
   isForexTicker,
@@ -27,6 +28,7 @@ import {
   sanitizeTicker,
   searchTesouroCatalog,
   TESOURO_CATALOG_SEED,
+  timeframeToYahooInterval,
   type TesouroRow,
   type TesouroSpec,
 } from './src/utils/marketDataShared.ts';
@@ -120,8 +122,7 @@ async function fetchYahooChart(
   spark: number[];
 }> {
   const range = periodToYahooRange(period);
-  const interval =
-    timeframe === 'diario' ? '1d' : timeframe === 'semanal' ? '1wk' : '1mo';
+  const interval = timeframeToYahooInterval(timeframe);
   const resolvedFx =
     isFx || yahooSym.endsWith('=X') || yahooSym === 'DX-Y.NYB';
 
@@ -129,11 +130,26 @@ async function fetchYahooChart(
     `yahoo:${yahooSym}:${timeframe}:${range}:${resolvedFx ? 'fx' : 'std'}`,
     timeframe === 'diario' && period === '6m' ? 30_000 : 120_000,
     async () => {
-      const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
-        yahooSym
-      )}?range=${range}&interval=${interval}`;
-      const json = await fetchJsonWithTimeout(url, 10_000);
-      const parsed = parseYahooChartPayload(json, timeframe, resolvedFx);
+      const url = buildYahooChartUrl(yahooSym, timeframe, period);
+      const json = await fetchJsonWithTimeout(url, 12_000);
+      let parsed = parseYahooChartPayload(json, timeframe, resolvedFx);
+      if (
+        parsed &&
+        parsed.granularity &&
+        parsed.granularity !== interval &&
+        period === 'max'
+      ) {
+        const fallbackUrl = buildYahooChartUrl(yahooSym, timeframe, period, '10y');
+        const fallbackJson = await fetchJsonWithTimeout(fallbackUrl, 10_000);
+        const fallbackParsed = parseYahooChartPayload(
+          fallbackJson,
+          timeframe,
+          resolvedFx
+        );
+        if (fallbackParsed && fallbackParsed.candles.length > 0) {
+          parsed = fallbackParsed;
+        }
+      }
       if (!parsed) {
         throw new Error(`No Yahoo data for ${yahooSym}`);
       }

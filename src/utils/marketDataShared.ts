@@ -224,6 +224,7 @@ export function parseYahooChartPayload(
   price: number;
   change: number | null;
   spark: number[];
+  granularity?: string;
 } | null {
   const root = payload as {
     chart?: {
@@ -233,6 +234,7 @@ export function parseYahooChartPayload(
           regularMarketPrice?: number;
           previousClose?: number;
           chartPreviousClose?: number;
+          dataGranularity?: string;
         };
         indicators?: {
           quote?: Array<{
@@ -316,7 +318,13 @@ export function parseYahooChartPayload(
   }
 
   const spark = candles.slice(-14).map((c) => c.close);
-  return { candles, price, change, spark };
+  return {
+    candles,
+    price,
+    change,
+    spark,
+    granularity: meta?.dataGranularity,
+  };
 }
 
 function getBucketKey(ms: number, timeframe: Timeframe): string {
@@ -467,6 +475,34 @@ export function periodToYahooRange(period: ChartPeriod): string {
   if (period === '5y') return '5y';
   if (period === 'max') return 'max';
   return '6mo';
+}
+
+export function timeframeToYahooInterval(timeframe: Timeframe): '1d' | '1wk' | '1mo' {
+  if (timeframe === 'semanal') return '1wk';
+  if (timeframe === 'mensal') return '1mo';
+  return '1d';
+}
+
+export function buildYahooChartUrl(
+  yahooSym: string,
+  timeframe: Timeframe,
+  period: ChartPeriod = '6m',
+  rangeOverride?: string
+): string {
+  const interval = timeframeToYahooInterval(timeframe);
+  const base = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
+    yahooSym
+  )}`;
+  if (rangeOverride) {
+    return `${base}?range=${encodeURIComponent(rangeOverride)}&interval=${interval}`;
+  }
+  if (period === 'max') {
+    // Yahoo Finance silently downgrades range=max to 1mo/3mo when interval is 1d/1wk.
+    // Using period1=0&period2=now preserves the requested daily/weekly candle granularity.
+    const nowSec = Math.floor(Date.now() / 1000);
+    return `${base}?period1=0&period2=${nowSec}&interval=${interval}`;
+  }
+  return `${base}?range=${periodToYahooRange(period)}&interval=${interval}`;
 }
 
 export function parseYahooSearchQuotes(payload: unknown): CatalogItem[] {

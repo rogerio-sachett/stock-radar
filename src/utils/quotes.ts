@@ -11,6 +11,7 @@ import type {
 import {
   buildBcbSeries,
   buildTesouroSeries,
+  buildYahooChartUrl,
   extractTesouroCatalog,
   indexTesouroCsv,
   isForexTicker,
@@ -18,12 +19,12 @@ import {
   parseCoinGeckoOhlc,
   parseYahooChartPayload,
   parseYahooSearchQuotes,
-  periodToYahooRange,
   resolveCoinGeckoId,
   resolveTesouroSpec,
   resolveYahooSymbol,
   searchTesouroCatalog,
   TESOURO_CATALOG_SEED,
+  timeframeToYahooInterval,
   type TesouroRow,
 } from './marketDataShared';
 
@@ -283,16 +284,25 @@ async function fetchNativeHistoricalSeries(
   const yahooSym = resolveYahooSymbol(asset.ticker, asset.category);
   if (!yahooSym) return null;
 
-  const range = periodToYahooRange(period);
-  const interval =
-    timeframe === 'diario' ? '1d' : timeframe === 'semanal' ? '1wk' : '1mo';
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
-    yahooSym
-  )}?range=${range}&interval=${interval}`;
+  const interval = timeframeToYahooInterval(timeframe);
+  const url = buildYahooChartUrl(yahooSym, timeframe, period);
 
   const isFx = isForexTicker(asset.ticker, asset.category);
   const json = await nativeGetJson(url);
-  const parsed = parseYahooChartPayload(json, timeframe, isFx);
+  let parsed = parseYahooChartPayload(json, timeframe, isFx);
+  if (
+    parsed &&
+    parsed.granularity &&
+    parsed.granularity !== interval &&
+    period === 'max'
+  ) {
+    const fallbackUrl = buildYahooChartUrl(yahooSym, timeframe, period, '10y');
+    const fallbackJson = await nativeGetJson(fallbackUrl);
+    const fallbackParsed = parseYahooChartPayload(fallbackJson, timeframe, isFx);
+    if (fallbackParsed && fallbackParsed.candles.length > 0) {
+      parsed = fallbackParsed;
+    }
+  }
   if (!parsed || parsed.candles.length === 0) return null;
 
   const sourceLabel =
